@@ -1,5 +1,11 @@
 # ezPrint
 
+## 1.0.3
+
+### Patch Changes
+
+- 9afceb1: Make the setup, login, and offline pages scrollable when their content is taller than the viewport, so the first-run setup can be completed on phones.
+
 ## 1.0.2
 
 ### Patch Changes
