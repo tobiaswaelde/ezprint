@@ -20,8 +20,17 @@ test('setup, navigation, persistence, accessibility, and responsive shell', asyn
     },
   );
   await page.route('**/api/version-latest', (route) => route.fulfill({ json: { latest: '999.0.0' } }));
+  await page.setViewportSize({ width: 390, height: 664 });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Ersteinrichtung' })).toBeVisible();
+  const setupScroll = await page.locator('main').evaluate((main) => ({
+    clientHeight: main.clientHeight,
+    scrollHeight: main.scrollHeight,
+    viewportHeight: innerHeight,
+  }));
+  expect(setupScroll.clientHeight).toBeLessThanOrEqual(setupScroll.viewportHeight);
+  expect(setupScroll.scrollHeight).toBeGreaterThan(setupScroll.clientHeight);
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByLabel('Anzeigename').fill('Browser Test');
   await page.getByLabel('E-Mail').fill('browser@example.test');
   await page.getByLabel('Passwort').fill('browser-test-password-123');
