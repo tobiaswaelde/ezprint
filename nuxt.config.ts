@@ -15,6 +15,27 @@ export default defineNuxtConfig({
   ],
   css: ['~/assets/css/main.css'],
   devtools: { enabled: true },
+  vite: {
+    optimizeDeps: {
+      // Vite finds dependencies of lazily loaded code only on first use and then reloads the page, which loses
+      // form input during development and interrupts browser tests.
+      include: [
+        '@querry-kit/nuxt',
+        'dayjs',
+        'dayjs/locale/de',
+        'dayjs/locale/en',
+        'dayjs/plugin/duration',
+        'decimal.js',
+        'echarts/charts',
+        'echarts/components',
+        'echarts/core',
+        'echarts/renderers',
+        'vue-echarts',
+        'zod',
+        'zxing-wasm/reader',
+      ],
+    },
+  },
   nitro: {
     preset: 'node-server',
     externals: { external: ['better-sqlite3'] },

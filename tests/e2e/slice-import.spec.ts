@@ -140,7 +140,8 @@ test('fills a multi-plate print from a sliced 3MF file', async ({ page }) => {
   const weight = dialog.getByLabel('Used weight (g)', { exact: true }).first();
   const [weightBox, dialogBox] = [await weight.boundingBox(), await dialog.boundingBox()];
   expect(weightBox!.x + weightBox!.width).toBeLessThan(dialogBox!.x + dialogBox!.width);
-  await expect(dialog.getByText('422', { exact: false })).toBeHidden();
+  // Match the status code as a whole word: generated spool codes can contain the same digits.
+  await expect(dialog.getByText(/\b422\b/)).toBeHidden();
   await dialog.getByLabel('Spools', { exact: true }).nth(1).click();
   await page.getByRole('option', { name: /^IMPORT-SECOND/ }).click();
   await dialog.getByRole('button', { name: 'Next', exact: true }).click();
