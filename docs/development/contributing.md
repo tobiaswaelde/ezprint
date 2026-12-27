@@ -5,8 +5,8 @@ description: Local development, migrations, verification, Changesets, and US Eng
 
 # Contributing
 
-Use Node.js 24, Corepack/pnpm from `packageManager`, Git, and Chromium plus Docker for the complete verification
-suite:
+Use Node.js 26 (26.13.0 or newer), Corepack/pnpm from `packageManager`, Git, and Chromium plus Docker for the
+complete verification suite:
 
 ```bash
 corepack enable

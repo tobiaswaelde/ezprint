@@ -8,7 +8,7 @@ These instructions apply to the entire repository.
 
 - ezPrint is a self-hosted Nuxt 4 single-page application for reproducible 3D-print cost calculation.
 - The stack is Vue 3, TypeScript, Nuxt UI, Nitro, Zod, Prisma, Better-SQLite3, Vitest, Playwright, and VitePress.
-- Use Node.js 24 and the Corepack-provided pnpm version declared in `package.json`.
+- Use Node.js 26 (26.13.0 or newer) and the Corepack-provided pnpm version declared in `package.json`.
 - Keep changes narrow. Preserve unrelated work in the working tree and never discard or rewrite it.
 
 ## Architecture
