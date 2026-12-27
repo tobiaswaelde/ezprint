@@ -50,6 +50,7 @@ session cookie in its cookie jar. The committed collection contains no credentia
 | `POST /api/prints/calculate`              | Yes      | Preview a print-draft DTO without persistence                         |
 | `GET/POST /api/prints`                    | Yes      | Filtered list or create a draft                                       |
 | `GET/PATCH /api/prints/:id`               | Yes      | Read or update draft data, workflow, payment, or `{ archived }`       |
+| `PATCH /api/prints/:id/plates/:plateId`   | Yes      | Update one plate workflow status                                      |
 | `POST /api/prints/:id/complete`           | Yes      | Compatibility action that advances a print to `DONE`                  |
 | `POST /api/prints/:id/duplicate`          | Yes      | Create a current-price draft copy                                     |
 | `GET /api/dashboard?period=30d`           | Yes      | KPIs, cost series, categories, and drafts for `30d`, `90d`, or `all`  |
@@ -63,13 +64,20 @@ lists also accept `status=DRAFT|PRINTING|PRINTED|SHIPPED|DONE` and `customerId`.
 `pageSize`.
 
 Setup requires `displayName`, `email`, a password of at least 12 characters, supported `locale`, `currency`, and
-`electricityPrice`. A print draft requires `name`, optional `customerId`, `printerId`, `buildPlateId`, one or more
+`electricityPrice`. A legacy-compatible global print draft requires `name`, optional `customerId`, `printerId`, `buildPlateId`, one or more
 `{ componentId, durationSeconds }` hotends, optional `otherComponentIds`, one or more
 `{ filamentId, usedGrams }`, and optional `notes`.
 
+New clients may send `resourceMode` and `plates`. `GLOBAL` keeps resources at the top level and uses
+`plates: [{ name }]`. `PER_PLATE` moves build plate, hotends, other components, and filaments into each uniquely
+named plate. Responses expose ordered plates, statuses, optional plate totals, and assigned usages. The same
+inventory resource may be used on multiple plates.
+
 Inventory PATCH replaces its editable DTO; `{ archived: boolean }` only changes archive state. Print PATCH also
 accepts `{ status }` or `{ paid }`. Leaving `DRAFT` finalizes the cost snapshot, finalized prints cannot return to
-`DRAFT`, and `{ paid: true }` records a server-generated `paidAt` timestamp while `false` clears it. Authoritative
+`DRAFT`, and `{ paid: true }` records a server-generated `paidAt` timestamp while `false` clears it. Shipping is
+blocked until every plate is Printed or Discarded. Plate updates derive Printing or Printed automatically and are
+locked after shipping. Authoritative
 schemas are in [`shared/schemas`](https://github.com/tobiaswaelde/ezprint/tree/main/shared/schemas).
 
 Printer, component, and filament inputs reference shared manufacturers with `manufacturerId`. Printer and filament

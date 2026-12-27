@@ -1,0 +1,17 @@
+meta {
+  name: Update plate status
+  type: http
+  seq: 3
+}
+
+patch {
+  url: {{host}}/api/prints/{{printId}}/plates/{{plateId}}
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "status": "PRINTING"
+  }
+}

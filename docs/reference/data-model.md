@@ -20,7 +20,12 @@ Spoolman and Bambuddy enablement, server URLs, and server-only credentials. Null
 environment-variable defaults for deployments upgraded from earlier versions. Credentials are never serialized
 in settings or integration responses; database files and backups still require secret-level protection.
 
-A `PrintJob` references one printer, an optional customer, and component and filament usage rows. Its workflow
+A `PrintJob` references one printer, an optional customer, one or more ordered `PrintPlate` records, and component
+and filament usage rows. Every existing print receives one compatibility plate during migration. Plate statuses are
+`PENDING`, `PRINTING`, `PRINTED`, or `DISCARDED`; the parent remains Printing until every plate is Printed or
+Discarded. Shipping locks plate status changes. `resourceMode` is `GLOBAL` when all plates share one resource set
+and `PER_PLATE` when build plate, hotends, other components, duration, and filament usages belong to individual
+plates. The printer always belongs to the parent print. Its workflow
 status is one of `DRAFT`, `PRINTING`, `PRINTED`, `SHIPPED`, or `DONE`; payment is tracked independently with the
 nullable `paidAt` timestamp. Usage rows copy
 names, prices, lifetimes, quantities, and line costs at calculation time. `PrintCostSnapshot` also retains totals,
@@ -45,7 +50,7 @@ Print jobs and snapshots store `quantity` (default 1). New snapshots persist `co
 
 Each optional `PrintOutcome` has a unique print reference, status, duration, reason, note, recording timestamp, and immutable input/cost JSON snapshots. JSON stores decimal values as strings to retain exact precision in SQLite. An outcome is separate from the existing `DRAFT → PRINTING → PRINTED → SHIPPED → DONE` workflow; it can be recorded once the job is Done. `PrintJob.retryOfId` links retry drafts to their failed source without altering its snapshot.
 
-`Spool` belongs to a filament and retains a unique stable code. `StockMovement` is append-only, contains exact decimal-string grams, and has a unique operation key; print consumption references its immutable filament usage. `PrintOutcomeCorrection` retains successive input and cost snapshots with a unique outcome/revision pair and operation key. Current outcome metadata drives filters while prior financial JSON snapshots remain unchanged. `PrintCostSnapshot.calculationJson` retains exact version 3 values; earlier versions keep their original monetary columns.
+`Spool` belongs to a filament and retains a unique stable code. `StockMovement` is append-only, contains exact decimal-string grams, and has a unique operation key; print consumption references its immutable filament usage. `PrintOutcomeCorrection` retains successive input and cost snapshots with a unique outcome/revision pair and operation key. Current outcome metadata drives filters while prior financial JSON snapshots remain unchanged. `PrintCostSnapshot.calculationJson` retains exact version 4 values and optional plate breakdowns; earlier versions keep their original JSON and monetary columns unchanged.
 
 `PrintJob.salesValue` and `PrintCostSnapshot.salesValue` store nullable canonical decimal strings. Null represents missing revenue input; zero is explicit. Completed sales input never changes after settings or inventory edits. Outcome corrections update realized comparisons without rewriting the frozen sales input.
 

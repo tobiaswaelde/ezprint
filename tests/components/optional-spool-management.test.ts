@@ -20,7 +20,7 @@ for (const resource of ['customers', 'printers', 'components', 'filaments'])
 it('hides spool selection in the print form when spool management is disabled', async () => {
   const wrapper = await mountSuspended(PrintForm, { props: { formId: 'optional-spool-test' } });
   await vi.waitFor(() => expect((wrapper.vm as unknown as { loading: boolean }).loading).toBe(false));
-  (wrapper.vm as unknown as { currentStep: number }).currentStep = 2;
+  (wrapper.vm as unknown as { currentStep: number }).currentStep = 1;
   await wrapper.vm.$nextTick();
   await flushPromises();
 

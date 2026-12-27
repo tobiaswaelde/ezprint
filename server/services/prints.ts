@@ -3,15 +3,19 @@ import type { PrintJobDto } from '#shared/types/prints';
 import { componentSchema } from '#shared/schemas/master-data';
 import { summarizePrints, emptyPrintSummary } from '#shared/domain/print-summary';
 import { calculatePrintFinancials } from '#shared/domain/print-financials';
+import { randomUUID } from 'node:crypto';
 import Decimal from 'decimal.js';
 import { spoolBalance, StockDecimal } from './spools';
 import { calculateActualPrintCost } from '#shared/domain/print-outcome';
 import { printOutcomeSchema, printOutcomeCorrectionSchema } from '#shared/schemas/print-outcomes';
 import type { PrintCalculationResult } from '#shared/domain/print-calculation';
 import type { Prisma } from '../../prisma/generated/client/client';
-import { calculatePrintCost } from '#shared/domain/print-calculation';
-import type { PrintDraftInput, PrintWhere, PrintWhereLeaf } from '#shared/schemas/prints';
+import { calculatePrintCost, PRINT_CALCULATION_VERSION } from '#shared/domain/print-calculation';
+import type { PrintDraftInput, PrintResourceInput, PrintWhere, PrintWhereLeaf } from '#shared/schemas/prints';
 import {
+  printPlateStatusSchema,
+  printPlateStatusUpdateSchema,
+  printResourceModeSchema,
   printStatusSchema,
   printDraftSchema,
   printListQuerySchema,
@@ -25,12 +29,18 @@ import { parseBody } from '../utils/validation';
 import { requireFeature } from '../utils/features';
 
 type Transaction = Prisma.TransactionClient;
+type PrintDraftCommon = Pick<
+  PrintDraftInput,
+  'name' | 'quantity' | 'salesValue' | 'seriesId' | 'customerId' | 'printerId' | 'notes'
+>;
+type FlatPrintDraft = PrintDraftCommon & PrintResourceInput;
 const printInclude = {
   bambuLink: true,
   customer: true,
   printer: true,
   componentUsages: { orderBy: { createdAt: 'asc' as const } },
   filamentUsages: { orderBy: { createdAt: 'asc' as const } },
+  plates: { orderBy: { position: 'asc' as const } },
   snapshot: true,
   series: true,
   repeatOf: { select: { id: true, name: true } },
@@ -45,7 +55,33 @@ function printDto(value: PrintWithSnapshot): PrintJobDto {
   const exact = value.snapshot?.calculationJson
     ? (JSON.parse(value.snapshot.calculationJson) as PrintCalculationResult)
     : null;
-  const exactLine = (id: string) => exact?.lines.find((line) => line.sourceId === id);
+  const componentUsageDto = (entry: PrintWithSnapshot['componentUsages'][number]) => ({
+    id: entry.id,
+    plateId: entry.plateId,
+    componentId: entry.componentId,
+    type: componentSchema.shape.type.parse(entry.componentType),
+    name: entry.componentName,
+    purchasePrice: canonicalDecimal(entry.purchasePrice.toString()),
+    expectedLifetimeHours: canonicalDecimal(entry.expectedLifetimeHours.toString()),
+    hourlyRate: canonicalDecimal(entry.hourlyRate.toString()),
+    appliedDurationSeconds: entry.appliedDurationSeconds,
+    lineCost: canonicalDecimal(entry.lineCost.toString()),
+  });
+  const filamentUsageDto = (entry: PrintWithSnapshot['filamentUsages'][number]) => ({
+    id: entry.id,
+    plateId: entry.plateId,
+    filamentId: entry.filamentId,
+    spoolId: entry.spoolId,
+    spoolCode: entry.spoolCode,
+    name: entry.filamentName,
+    manufacturer: entry.manufacturer,
+    material: entry.material,
+    purchasePrice: canonicalDecimal(entry.purchasePrice.toString()),
+    netWeightGrams: canonicalDecimal(entry.netWeightGrams.toString()),
+    costPerGram: canonicalDecimal(entry.costPerGram.toString()),
+    usedGrams: canonicalDecimal(entry.usedGrams.toString()),
+    lineCost: canonicalDecimal(entry.lineCost.toString()),
+  });
   const history = value.outcome
     ? [{ ...value.outcome, revision: 1 }, ...[...value.outcome.corrections].reverse()].map((entry) => ({
         ...printOutcomeSchema.parse(JSON.parse(entry.inputSnapshot)),
@@ -56,6 +92,21 @@ function printDto(value: PrintWithSnapshot): PrintJobDto {
     : [];
   return {
     id: value.id,
+    resourceMode: printResourceModeSchema.parse(value.resourceMode),
+    plates: value.plates.map((plate) => ({
+      id: plate.id,
+      name: plate.name,
+      position: plate.position,
+      status: printPlateStatusSchema.parse(plate.status),
+      totalDurationSeconds: plate.totalDurationSeconds,
+      totalCost: plate.totalCost === null ? null : canonicalDecimal(plate.totalCost.toString()),
+      componentUsages: value.componentUsages
+        .filter((entry) => entry.plateId === plate.id)
+        .map(componentUsageDto),
+      filamentUsages: value.filamentUsages
+        .filter((entry) => entry.plateId === plate.id)
+        .map(filamentUsageDto),
+    })),
     seriesId: value.seriesId,
     series: value.series
       ? {
@@ -94,36 +145,8 @@ function printDto(value: PrintWithSnapshot): PrintJobDto {
     archivedAt: value.archivedAt?.toISOString() ?? null,
     createdAt: value.createdAt.toISOString(),
     updatedAt: value.updatedAt.toISOString(),
-    componentUsages: value.componentUsages.map((entry) => ({
-      id: entry.id,
-      componentId: entry.componentId,
-      type: componentSchema.shape.type.parse(entry.componentType),
-      name: entry.componentName,
-      purchasePrice: canonicalDecimal(entry.purchasePrice.toString()),
-      expectedLifetimeHours: canonicalDecimal(entry.expectedLifetimeHours.toString()),
-      hourlyRate: exactLine(entry.componentId)?.unitRate ?? canonicalDecimal(entry.hourlyRate.toString()),
-      appliedDurationSeconds: entry.appliedDurationSeconds,
-      lineCost: exactLine(entry.componentId)?.cost ?? canonicalDecimal(entry.lineCost.toString()),
-    })),
-    filamentUsages: value.filamentUsages.map((entry) => ({
-      id: entry.id,
-      filamentId: entry.filamentId,
-      spoolId: entry.spoolId,
-      spoolCode: entry.spoolCode,
-      name: entry.filamentName,
-      manufacturer: entry.manufacturer,
-      material: entry.material,
-      purchasePrice: canonicalDecimal(entry.purchasePrice.toString()),
-      netWeightGrams: canonicalDecimal(entry.netWeightGrams.toString()),
-      costPerGram:
-        exactLine(entry.spoolId ?? entry.filamentId)?.unitRate ??
-        canonicalDecimal(entry.costPerGram.toString()),
-      usedGrams:
-        exactLine(entry.spoolId ?? entry.filamentId)?.quantity ??
-        canonicalDecimal(entry.usedGrams.toString()),
-      lineCost:
-        exactLine(entry.spoolId ?? entry.filamentId)?.cost ?? canonicalDecimal(entry.lineCost.toString()),
-    })),
+    componentUsages: value.componentUsages.map(componentUsageDto),
+    filamentUsages: value.filamentUsages.map(filamentUsageDto),
     snapshot: value.snapshot && {
       salesValue: value.snapshot.salesValue,
       quantity: value.snapshot.quantity,
@@ -148,9 +171,9 @@ function printDto(value: PrintWithSnapshot): PrintJobDto {
   };
 }
 
-async function resolveCalculation(
+async function resolveResourceCalculation(
   transaction: Transaction,
-  input: PrintDraftInput,
+  input: FlatPrintDraft,
   allowedDisabledSeriesId?: string | null,
 ) {
   const settings = await transaction.appSettings.findUniqueOrThrow({ where: { id: 1 } });
@@ -290,7 +313,10 @@ async function resolveCalculation(
   return { settings, printer, componentMap, filamentMap, spoolMap, result };
 }
 
-function persistenceData(input: PrintDraftInput, resolved: Awaited<ReturnType<typeof resolveCalculation>>) {
+function resourcePersistenceData(
+  input: FlatPrintDraft,
+  resolved: Awaited<ReturnType<typeof resolveResourceCalculation>>,
+) {
   const { settings, printer, componentMap, filamentMap, spoolMap, result } = resolved;
   const lineMap = new Map(
     result.lines.filter((line) => line.sourceId !== 'electricity').map((line) => [line.sourceId, line]),
@@ -370,6 +396,127 @@ function persistenceData(input: PrintDraftInput, resolved: Awaited<ReturnType<ty
   };
 }
 
+async function resolveCalculation(
+  transaction: Transaction,
+  input: PrintDraftInput,
+  allowedDisabledSeriesId?: string | null,
+) {
+  const common: PrintDraftCommon = {
+    name: input.name,
+    quantity: input.quantity,
+    salesValue: input.salesValue,
+    seriesId: input.seriesId,
+    customerId: input.customerId,
+    printerId: input.printerId,
+    notes: input.notes,
+  };
+  const resources =
+    input.resourceMode === 'GLOBAL'
+      ? [{ name: null, value: input as PrintResourceInput }]
+      : input.plates.map((plate) => ({ name: plate.name, value: plate }));
+  const groups: Array<{
+    name: string | null;
+    input: FlatPrintDraft;
+    resolved: Awaited<ReturnType<typeof resolveResourceCalculation>>;
+  }> = [];
+  for (const resource of resources) {
+    const flat = { ...common, ...resource.value };
+    groups.push({
+      name: resource.name,
+      input: flat,
+      resolved: await resolveResourceCalculation(transaction, flat, allowedDisabledSeriesId),
+    });
+  }
+  const sum = (key: 'printerCost' | 'componentCost' | 'filamentCost' | 'electricityCost' | 'totalCost') =>
+    canonicalDecimal(groups.reduce((total, group) => total.plus(group.resolved.result[key]), new Decimal(0)));
+  const totalDurationSeconds = groups.reduce(
+    (total, group) => total + group.resolved.result.totalDurationSeconds,
+    0,
+  );
+  const totalCost = sum('totalCost');
+  const result: PrintCalculationResult = {
+    quantity: input.quantity,
+    costPerUnit: canonicalDecimal(new Decimal(totalCost).div(input.quantity)),
+    calculationVersion: PRINT_CALCULATION_VERSION,
+    currency: groups[0]!.resolved.result.currency,
+    totalDurationSeconds,
+    printerCost: sum('printerCost'),
+    componentCost: sum('componentCost'),
+    filamentCost: sum('filamentCost'),
+    electricityCost: sum('electricityCost'),
+    totalCost,
+    lines: groups.flatMap((group) => group.resolved.result.lines),
+    ...(input.resourceMode === 'PER_PLATE'
+      ? {
+          plates: groups.map((group) => ({
+            name: group.name!,
+            totalDurationSeconds: group.resolved.result.totalDurationSeconds,
+            totalCost: group.resolved.result.totalCost,
+            lines: group.resolved.result.lines,
+          })),
+        }
+      : {}),
+  };
+  return { groups, result };
+}
+
+function persistenceData(input: PrintDraftInput, resolved: Awaited<ReturnType<typeof resolveCalculation>>) {
+  const plateIds = input.plates.map(() => randomUUID());
+  const resourceData = resolved.groups.map((group) => resourcePersistenceData(group.input, group.resolved));
+  const first = resourceData[0]!;
+  const components = resourceData.flatMap((data, index) =>
+    data.components.map((entry) => ({
+      ...entry,
+      plateId: input.resourceMode === 'PER_PLATE' ? plateIds[index]! : null,
+    })),
+  );
+  const filaments = resourceData.flatMap((data, index) =>
+    data.filaments.map((entry) => ({
+      ...entry,
+      plateId: input.resourceMode === 'PER_PLATE' ? plateIds[index]! : null,
+    })),
+  );
+  const result = resolved.result;
+  return {
+    job: {
+      ...first.job,
+      resourceMode: input.resourceMode,
+      totalDurationSeconds: result.totalDurationSeconds,
+      formulaVersion: result.calculationVersion,
+      currency: result.currency,
+      totalCost: result.totalCost,
+    },
+    plates: input.plates.map((plate, position) => ({
+      id: plateIds[position]!,
+      name: plate.name,
+      position,
+      status: 'PENDING',
+      totalDurationSeconds:
+        input.resourceMode === 'PER_PLATE'
+          ? resolved.groups[position]!.resolved.result.totalDurationSeconds
+          : null,
+      totalCost:
+        input.resourceMode === 'PER_PLATE' ? resolved.groups[position]!.resolved.result.totalCost : null,
+    })),
+    components,
+    filaments,
+    snapshot: {
+      ...first.snapshot,
+      calculationJson: JSON.stringify(result),
+      quantity: result.quantity,
+      costPerUnit: result.costPerUnit,
+      printerCost: result.printerCost,
+      componentCost: result.componentCost,
+      filamentCost: result.filamentCost,
+      electricityCost: result.electricityCost,
+      totalCost: result.totalCost,
+      currency: result.currency,
+      formulaVersion: result.calculationVersion,
+    },
+    result,
+  };
+}
+
 export async function previewPrint(input: unknown) {
   const parsed = parseBody(printDraftSchema, input);
   return db.$transaction(async (transaction) => {
@@ -397,18 +544,20 @@ export async function createPrint(input: unknown, links: { retryOfId?: string; r
     )
       apiError(409, 'REPEAT_NOT_ALLOWED', 'errors.repeatNotAllowed');
     const data = persistenceData(parsed, await resolveCalculation(transaction, parsed));
+    const print = await transaction.printJob.create({
+      data: { ...data.job, retryOfId, repeatOfId, snapshot: { create: data.snapshot } },
+    });
+    await transaction.printPlate.createMany({
+      data: data.plates.map((plate) => ({ ...plate, printJobId: print.id })),
+    });
+    await transaction.printComponentUsage.createMany({
+      data: data.components.map((entry) => ({ ...entry, printJobId: print.id })),
+    });
+    await transaction.printFilamentUsage.createMany({
+      data: data.filaments.map((entry) => ({ ...entry, printJobId: print.id })),
+    });
     return printDto(
-      await transaction.printJob.create({
-        data: {
-          ...data.job,
-          retryOfId,
-          repeatOfId,
-          componentUsages: { create: data.components },
-          filamentUsages: { create: data.filaments },
-          snapshot: { create: data.snapshot },
-        },
-        include: printInclude,
-      }),
+      await transaction.printJob.findUniqueOrThrow({ where: { id: print.id }, include: printInclude }),
     );
   });
 }
@@ -419,44 +568,77 @@ export async function updatePrint(id: string, input: unknown) {
     const existing = await transaction.printJob.findUniqueOrThrow({ where: { id } });
     if (existing.status !== 'DRAFT') apiError(409, 'PRINT_IMMUTABLE', 'errors.printImmutable');
     const data = persistenceData(parsed, await resolveCalculation(transaction, parsed, existing.seriesId));
-    return printDto(
-      await transaction.printJob.update({
-        where: { id },
-        data: {
-          ...data.job,
-          componentUsages: { deleteMany: {}, create: data.components },
-          filamentUsages: { deleteMany: {}, create: data.filaments },
-          snapshot: { update: data.snapshot },
-        },
-        include: printInclude,
-      }),
-    );
+    await transaction.printComponentUsage.deleteMany({ where: { printJobId: id } });
+    await transaction.printFilamentUsage.deleteMany({ where: { printJobId: id } });
+    await transaction.printPlate.deleteMany({ where: { printJobId: id } });
+    await transaction.printJob.update({
+      where: { id },
+      data: { ...data.job, snapshot: { update: data.snapshot } },
+    });
+    await transaction.printPlate.createMany({
+      data: data.plates.map((plate) => ({ ...plate, printJobId: id })),
+    });
+    await transaction.printComponentUsage.createMany({
+      data: data.components.map((entry) => ({ ...entry, printJobId: id })),
+    });
+    await transaction.printFilamentUsage.createMany({
+      data: data.filaments.map((entry) => ({ ...entry, printJobId: id })),
+    });
+    return printDto(await transaction.printJob.findUniqueOrThrow({ where: { id }, include: printInclude }));
   });
 }
 
 function intentFromPrint(value: PrintWithSnapshot): PrintDraftInput {
-  const buildPlate = value.componentUsages.find((entry) => entry.componentType === 'BUILD_PLATE');
-  if (!buildPlate) apiError(409, 'STALE_PRINT', 'errors.stalePrint');
-  return {
+  const resourceIntent = (
+    componentUsages: PrintWithSnapshot['componentUsages'],
+    filamentUsages: PrintWithSnapshot['filamentUsages'],
+  ): PrintResourceInput => {
+    const buildPlate = componentUsages.find((entry) => entry.componentType === 'BUILD_PLATE');
+    if (!buildPlate) apiError(409, 'STALE_PRINT', 'errors.stalePrint');
+    return {
+      buildPlateId: buildPlate.componentId,
+      hotends: componentUsages
+        .filter((entry) => entry.componentType === 'HOTEND')
+        .map((entry) => ({ componentId: entry.componentId, durationSeconds: entry.appliedDurationSeconds })),
+      otherComponentIds: componentUsages
+        .filter((entry) => entry.componentType === 'OTHER')
+        .map((entry) => entry.componentId),
+      filaments: filamentUsages.map((entry) => ({
+        filamentId: entry.filamentId,
+        spoolId: entry.spoolId ?? undefined,
+        usedGrams: entry.usedGrams.toString(),
+      })),
+    };
+  };
+  const common = {
     name: value.name,
     quantity: value.quantity,
     salesValue: value.salesValue,
     seriesId: value.seriesId,
     customerId: value.customerId,
     printerId: value.printerId,
-    buildPlateId: buildPlate.componentId,
-    hotends: value.componentUsages
-      .filter((entry) => entry.componentType === 'HOTEND')
-      .map((entry) => ({ componentId: entry.componentId, durationSeconds: entry.appliedDurationSeconds })),
-    otherComponentIds: value.componentUsages
-      .filter((entry) => entry.componentType === 'OTHER')
-      .map((entry) => entry.componentId),
-    filaments: printDto(value).filamentUsages.map((entry) => ({
-      filamentId: entry.filamentId,
-      spoolId: entry.spoolId ?? undefined,
-      usedGrams: entry.usedGrams.toString(),
-    })),
     notes: value.notes,
+  };
+  if (value.resourceMode === 'PER_PLATE')
+    return {
+      ...common,
+      resourceMode: 'PER_PLATE',
+      plates: value.plates.map((plate) => ({
+        name: plate.name,
+        ...resourceIntent(
+          value.componentUsages.filter((entry) => entry.plateId === plate.id),
+          value.filamentUsages.filter((entry) => entry.plateId === plate.id),
+        ),
+      })),
+    };
+  return {
+    ...common,
+    resourceMode: 'GLOBAL',
+    plates: value.plates.map((plate) => ({ name: plate.name })),
+    ...resourceIntent(
+      value.componentUsages.filter((entry) => entry.plateId === null),
+      value.filamentUsages.filter((entry) => entry.plateId === null),
+    ),
   };
 }
 
@@ -474,37 +656,69 @@ export async function updatePrintWorkflow(id: string, input: unknown) {
 
     const paymentData =
       parsed.paid === undefined ? {} : { paidAt: parsed.paid ? (existing.paidAt ?? new Date()) : null };
+    const allPlatesComplete = existing.plates.every((plate) =>
+      ['PRINTED', 'DISCARDED'].includes(plate.status),
+    );
+    if (status === 'SHIPPED' && !allPlatesComplete)
+      apiError(409, 'PLATES_INCOMPLETE', 'errors.platesIncomplete');
+    if (
+      status === 'DONE' &&
+      existing.status !== 'SHIPPED' &&
+      existing.status !== 'DONE' &&
+      existing.plates.length > 1
+    )
+      apiError(409, 'PRINT_NOT_SHIPPED', 'errors.printNotShipped');
+    if (
+      existing.status === 'DRAFT' &&
+      !['DRAFT', 'PRINTING'].includes(status) &&
+      !(status === 'DONE' && existing.plates.length === 1)
+    )
+      apiError(409, 'INVALID_PRINT_TRANSITION', 'errors.invalidPrintTransition');
+    if (status === 'PRINTED' && existing.plates.length > 1 && !allPlatesComplete)
+      apiError(409, 'PLATES_INCOMPLETE', 'errors.platesIncomplete');
 
-    if (existing.status !== 'DRAFT' || status === 'DRAFT') {
-      const updated = await transaction.printJob.update({
-        where: { id },
-        data: {
-          status,
-          ...(status === 'DONE' && !existing.completedAt ? { completedAt: new Date() } : {}),
-          ...paymentData,
-        },
-        include: printInclude,
-      });
-      await refreshSeriesProgress(transaction, existing.seriesId);
-      return printDto(updated);
+    if (existing.plates.length === 1 && status !== existing.status) {
+      const plateStatus =
+        status === 'PRINTING' ? 'PRINTING' : ['PRINTED', 'DONE'].includes(status) ? 'PRINTED' : null;
+      if (plateStatus)
+        await transaction.printPlate.update({
+          where: { id: existing.plates[0]!.id },
+          data: { status: plateStatus },
+        });
     }
+    const updated = await transaction.printJob.update({
+      where: { id },
+      data: {
+        status,
+        ...(status === 'DONE' && !existing.completedAt ? { completedAt: new Date() } : {}),
+        ...paymentData,
+      },
+      include: printInclude,
+    });
+    await refreshSeriesProgress(transaction, existing.seriesId);
+    return printDto(updated);
+  });
+}
 
-    const draft = intentFromPrint(existing);
-    const data = persistenceData(draft, await resolveCalculation(transaction, draft, existing.seriesId));
+export async function updatePrintPlateStatus(printId: string, plateId: string, input: unknown) {
+  const parsed = parseBody(printPlateStatusUpdateSchema, input);
+  return db.$transaction(async (transaction) => {
+    const existing = await transaction.printJob.findUniqueOrThrow({
+      where: { id: printId },
+      include: printInclude,
+    });
+    if (['SHIPPED', 'DONE'].includes(existing.status))
+      apiError(409, 'PLATE_STATUS_LOCKED', 'errors.plateStatusLocked');
+    if (!existing.plates.some((plate) => plate.id === plateId))
+      apiError(404, 'PLATE_NOT_FOUND', 'errors.plateNotFound');
+    await transaction.printPlate.update({ where: { id: plateId }, data: { status: parsed.status } });
+    const statuses = existing.plates.map((plate) => (plate.id === plateId ? parsed.status : plate.status));
+    const allComplete = statuses.every((status) => ['PRINTED', 'DISCARDED'].includes(status));
+    const allPending = statuses.every((status) => status === 'PENDING');
+    const status = allComplete ? 'PRINTED' : existing.status === 'DRAFT' && allPending ? 'DRAFT' : 'PRINTING';
+    await transaction.printJob.update({ where: { id: printId }, data: { status } });
     return printDto(
-      await transaction.printJob.update({
-        where: { id },
-        data: {
-          ...data.job,
-          status,
-          ...(status === 'DONE' ? { completedAt: new Date() } : {}),
-          ...paymentData,
-          componentUsages: { deleteMany: {}, create: data.components },
-          filamentUsages: { deleteMany: {}, create: data.filaments },
-          snapshot: { update: data.snapshot },
-        },
-        include: printInclude,
-      }),
+      await transaction.printJob.findUniqueOrThrow({ where: { id: printId }, include: printInclude }),
     );
   });
 }

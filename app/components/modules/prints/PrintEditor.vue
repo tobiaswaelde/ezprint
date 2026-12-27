@@ -137,7 +137,11 @@
                 value-key="value"
                 :items="printerOptions"
             /></UFormField>
-            <UFormField name="buildPlateId" :label="t('master.buildPlate')" required
+            <UFormField
+              v-if="form.resourceMode === 'GLOBAL'"
+              name="buildPlateId"
+              :label="t('master.buildPlate')"
+              required
               ><USelectMenu
                 v-model="form.buildPlateId"
                 class="w-full"
@@ -154,6 +158,87 @@
         </UCard>
 
         <UCard>
+          <template #header
+            ><h2 class="font-semibold">{{ t('prints.plates') }}</h2></template
+          >
+          <div class="space-y-3">
+            <div class="flex items-center justify-between gap-4">
+              <div>
+                <p class="font-medium">{{ t('prints.multiPlate') }}</p>
+                <p class="text-sm text-muted">{{ t('prints.multiPlateHelp') }}</p>
+              </div>
+              <USwitch
+                :model-value="form.plates.length > 1"
+                :aria-label="t('prints.multiPlate')"
+                @update:model-value="setMultiPlate"
+              />
+            </div>
+            <UFormField v-if="form.plates.length > 1" name="resourceMode" :label="t('prints.resourceMode')">
+              <USelect
+                :model-value="form.resourceMode"
+                class="w-full"
+                value-key="value"
+                :items="resourceModeOptions"
+                @update:model-value="changeResourceMode"
+              />
+            </UFormField>
+            <div v-for="(plate, index) in form.plates" :key="plate.key" class="flex items-end gap-2">
+              <UFormField
+                :name="`plates.${index}.name`"
+                :label="t('prints.plateName')"
+                class="flex-1"
+                required
+              >
+                <UInput v-model="plate.name" class="w-full" />
+              </UFormField>
+              <UButton
+                v-if="form.plates.length > 1"
+                icon="i-tabler-arrow-up"
+                variant="ghost"
+                :disabled="index === 0"
+                :aria-label="t('prints.movePlateUp')"
+                @click="movePlate(index, -1)"
+              />
+              <UButton
+                v-if="form.plates.length > 1"
+                icon="i-tabler-arrow-down"
+                variant="ghost"
+                :disabled="index === form.plates.length - 1"
+                :aria-label="t('prints.movePlateDown')"
+                @click="movePlate(index, 1)"
+              />
+              <UButton
+                v-if="form.plates.length > 1"
+                icon="i-tabler-trash"
+                color="error"
+                variant="ghost"
+                :disabled="form.plates.length <= 2"
+                :aria-label="t('common.delete')"
+                @click="form.plates.splice(index, 1)"
+              />
+            </div>
+            <UButton
+              v-if="form.plates.length > 1"
+              icon="i-tabler-plus"
+              size="sm"
+              :label="t('prints.addPlate')"
+              @click="addPlate"
+            />
+          </div>
+        </UCard>
+
+        <div v-if="form.resourceMode === 'PER_PLATE'" class="space-y-5">
+          <section v-for="(plate, index) in form.plates" :key="plate.key" class="space-y-2">
+            <h3 class="text-lg font-semibold">{{ plate.name }}</h3>
+            <ModulesPrintsResourceFields
+              v-model="form.plates[index]!"
+              :name-prefix="`plates.${index}`"
+              v-bind="resourceProps"
+            />
+          </section>
+        </div>
+
+        <UCard v-if="form.resourceMode === 'GLOBAL'">
           <template #header
             ><div class="flex items-center justify-between">
               <h2 class="font-semibold">{{ t('prints.hotends') }}</h2>
@@ -217,7 +302,7 @@
           </div>
         </UCard>
 
-        <UCard>
+        <UCard v-if="form.resourceMode === 'GLOBAL'">
           <template #header
             ><h2 class="font-semibold">{{ t('prints.components') }}</h2></template
           >
@@ -234,7 +319,7 @@
           </div>
         </UCard>
 
-        <UCard>
+        <UCard v-if="form.resourceMode === 'GLOBAL'">
           <template #header
             ><div class="flex items-center justify-between">
               <h2 class="font-semibold">{{ t('nav.filaments') }}</h2>
@@ -391,7 +476,7 @@
 <script setup lang="ts">
 import type { PrintCalculationResult } from '#shared/domain/print-calculation';
 import { printDraftFormSchema, printStatuses } from '#shared/schemas/prints';
-import type { PrintStatus } from '#shared/schemas/prints';
+import type { PrintResourceMode, PrintStatus } from '#shared/schemas/prints';
 import type { MasterDataListItem, PaginatedResponse } from '#shared/types/master-data';
 import type { PrintJobDto } from '#shared/types/prints';
 
@@ -432,6 +517,15 @@ const form = reactive({
   customerId: null as string | null,
   seriesId: null as string | null,
   printerId: '',
+  resourceMode: 'GLOBAL' as PrintResourceMode,
+  plates: [] as Array<{
+    key: string;
+    name: string;
+    buildPlateId: string;
+    hotends: Array<{ componentId: string; hours: number; minutes: number }>;
+    otherComponentIds: string[];
+    filaments: Array<{ filamentId: string; spoolId?: string; usedGrams: string }>;
+  }>,
   buildPlateId: '',
   hotends: [{ componentId: '', hours: 1, minutes: 0 }],
   otherComponentIds: [] as string[],
@@ -465,28 +559,56 @@ const filamentOptions = computed(() =>
     colorHex: String(item.colorHex),
   })),
 );
+const resourceProps = computed(() => ({
+  buildPlateOptions: buildPlateOptions.value,
+  hotendOptions: hotendOptions.value,
+  otherOptions: otherOptions.value,
+  filamentOptions: filamentOptions.value,
+  spoolManagementEnabled: spoolManagementEnabled.value,
+}));
+const resourceModeOptions = computed(() => [
+  { value: 'GLOBAL', label: t('prints.resourceModeGlobal') },
+  { value: 'PER_PLATE', label: t('prints.resourceModePerPlate') },
+]);
+
+function resourcePayload(resources: {
+  buildPlateId: string;
+  hotends: Array<{ componentId: string; hours: number; minutes: number }>;
+  otherComponentIds: string[];
+  filaments: Array<{ filamentId: string; spoolId?: string; usedGrams: string }>;
+}) {
+  return {
+    buildPlateId: resources.buildPlateId,
+    hotends: resources.hotends.map((entry) => ({
+      componentId: entry.componentId,
+      durationSeconds: Number(entry.hours) * 3600 + Number(entry.minutes) * 60,
+    })),
+    otherComponentIds: resources.otherComponentIds,
+    filaments: resources.filaments.map((entry) => ({
+      filamentId: entry.filamentId,
+      ...(spoolManagementEnabled.value ? { spoolId: entry.spoolId } : {}),
+      usedGrams: entry.usedGrams,
+    })),
+  };
+}
 
 function payload() {
-  return {
+  const common = {
     name: form.name,
     quantity: Number(form.quantity),
     salesValue: form.salesValue || null,
     customerId: form.customerId,
     seriesId: printSeriesEnabled.value ? form.seriesId : (job.value?.seriesId ?? null),
     printerId: form.printerId,
-    buildPlateId: form.buildPlateId,
-    hotends: form.hotends.map((entry) => ({
-      componentId: entry.componentId,
-      durationSeconds: Number(entry.hours) * 3600 + Number(entry.minutes) * 60,
-    })),
-    otherComponentIds: form.otherComponentIds,
-    filaments: form.filaments.map((entry) => ({
-      filamentId: entry.filamentId,
-      ...(spoolManagementEnabled.value ? { spoolId: entry.spoolId } : {}),
-      usedGrams: entry.usedGrams,
-    })),
+    resourceMode: form.resourceMode,
     notes: form.notes,
   };
+  return form.resourceMode === 'GLOBAL'
+    ? { ...common, plates: form.plates.map(({ name }) => ({ name })), ...resourcePayload(form) }
+    : {
+        ...common,
+        plates: form.plates.map(({ name, ...plate }) => ({ name, ...resourcePayload(plate) })),
+      };
 }
 
 function hydrate(value: PrintJobDto) {
@@ -498,21 +620,34 @@ function hydrate(value: PrintJobDto) {
   form.customerId = value.customerId;
   form.seriesId = value.seriesId;
   form.printerId = value.printerId;
-  form.buildPlateId = value.componentUsages.find((entry) => entry.type === 'BUILD_PLATE')?.componentId ?? '';
-  form.hotends = value.componentUsages
-    .filter((entry) => entry.type === 'HOTEND')
-    .map((entry) => ({
-      componentId: entry.componentId,
-      hours: Math.floor(entry.appliedDurationSeconds / 3600),
-      minutes: Math.floor((entry.appliedDurationSeconds % 3600) / 60),
-    }));
-  form.otherComponentIds = value.componentUsages
-    .filter((entry) => entry.type === 'OTHER')
-    .map((entry) => entry.componentId);
-  form.filaments = value.filamentUsages.map((entry) => ({
-    filamentId: entry.filamentId,
-    spoolId: entry.spoolId ?? undefined,
-    usedGrams: entry.usedGrams,
+  form.resourceMode = value.resourceMode;
+  const resourceState = (
+    componentUsages: PrintJobDto['componentUsages'],
+    filamentUsages: PrintJobDto['filamentUsages'],
+  ) => ({
+    buildPlateId: componentUsages.find((entry) => entry.type === 'BUILD_PLATE')?.componentId ?? '',
+    hotends: componentUsages
+      .filter((entry) => entry.type === 'HOTEND')
+      .map((entry) => ({
+        componentId: entry.componentId,
+        hours: Math.floor(entry.appliedDurationSeconds / 3600),
+        minutes: Math.floor((entry.appliedDurationSeconds % 3600) / 60),
+      })),
+    otherComponentIds: componentUsages
+      .filter((entry) => entry.type === 'OTHER')
+      .map((entry) => entry.componentId),
+    filaments: filamentUsages.map((entry) => ({
+      filamentId: entry.filamentId,
+      spoolId: entry.spoolId ?? undefined,
+      usedGrams: entry.usedGrams,
+    })),
+  });
+  if (value.resourceMode === 'GLOBAL')
+    Object.assign(form, resourceState(value.componentUsages, value.filamentUsages));
+  form.plates = value.plates.map((plate) => ({
+    key: plate.id,
+    name: plate.name,
+    ...resourceState(plate.componentUsages, plate.filamentUsages),
   }));
   form.notes = value.notes ?? '';
   if (value.snapshot)
@@ -549,13 +684,55 @@ function addFilament() {
   form.filaments.push({ filamentId: '', spoolId: undefined as string | undefined, usedGrams: '1' });
 }
 
-function applyComponentDefaults() {
+function addPlate() {
+  form.plates.push({
+    key: crypto.randomUUID(),
+    name: t('prints.defaultPlateName', { number: form.plates.length + 1 }),
+    ...componentDefaults(),
+    filaments: [{ filamentId: '', spoolId: undefined, usedGrams: '1' }],
+  });
+}
+
+function setMultiPlate(enabled: boolean) {
+  if (enabled) {
+    if (form.plates.length === 1) addPlate();
+    return;
+  }
+  if (form.plates.length <= 1 || !window.confirm(t('prints.resetPlateConfiguration'))) return;
+  form.plates.splice(1);
+  form.resourceMode = 'GLOBAL';
+}
+
+function movePlate(index: number, offset: -1 | 1) {
+  const target = index + offset;
+  if (target < 0 || target >= form.plates.length) return;
+  const [plate] = form.plates.splice(index, 1);
+  form.plates.splice(target, 0, plate!);
+}
+
+function changeResourceMode(value: string) {
+  if (!['GLOBAL', 'PER_PLATE'].includes(value)) return;
+  const resourceMode = value as PrintResourceMode;
+  if (resourceMode === form.resourceMode || !window.confirm(t('prints.resetResourceConfiguration'))) return;
+  form.resourceMode = resourceMode;
+  if (resourceMode === 'GLOBAL') Object.assign(form, componentDefaults());
+  else form.plates.forEach((plate) => Object.assign(plate, componentDefaults()));
+}
+
+function componentDefaults() {
   const defaults = getPrintComponentDefaults(components.value, form.printerId);
-  form.buildPlateId = defaults.buildPlateId;
-  form.hotends = defaults.hotendIds.length
-    ? defaults.hotendIds.map((componentId) => ({ componentId, hours: 1, minutes: 0 }))
-    : [{ componentId: '', hours: 1, minutes: 0 }];
-  form.otherComponentIds = defaults.otherComponentIds;
+  return {
+    buildPlateId: defaults.buildPlateId,
+    hotends: defaults.hotendIds.length
+      ? defaults.hotendIds.map((componentId) => ({ componentId, hours: 1, minutes: 0 }))
+      : [{ componentId: '', hours: 1, minutes: 0 }],
+    otherComponentIds: defaults.otherComponentIds,
+  };
+}
+
+function applyComponentDefaults() {
+  Object.assign(form, componentDefaults());
+  form.plates.forEach((plate) => Object.assign(plate, componentDefaults()));
 }
 
 async function preview() {

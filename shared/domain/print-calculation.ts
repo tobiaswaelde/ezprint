@@ -3,7 +3,7 @@ import { printQuantitySchema } from '../schemas/prints';
 import Decimal from 'decimal.js';
 import { canonicalDecimal } from '../utils/decimal';
 
-export const PRINT_CALCULATION_VERSION = '3';
+export const PRINT_CALCULATION_VERSION = '4';
 
 export interface CostSource {
   id: string;
@@ -51,6 +51,12 @@ export interface PrintCalculationResult {
   electricityCost: string;
   totalCost: string;
   lines: CostBreakdownLine[];
+  plates?: Array<{
+    name: string;
+    totalDurationSeconds: number;
+    totalCost: string;
+    lines: CostBreakdownLine[];
+  }>;
 }
 
 function nonNegative(value: string, label: string) {

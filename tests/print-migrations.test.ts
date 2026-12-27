@@ -37,6 +37,12 @@ it('preserves version 1 snapshot values when adding quantity and exact unit cost
       quantity: 1,
       totalCost: 1.782175,
     });
+    expect(database.prepare('SELECT resourceMode FROM PrintJob').get()).toEqual({ resourceMode: 'GLOBAL' });
+    expect(database.prepare('SELECT name, position, status FROM PrintPlate').get()).toEqual({
+      name: 'Plate 1',
+      position: 0,
+      status: 'PRINTED',
+    });
     expect(
       database
         .prepare('SELECT legacy, initialNetWeightGrams FROM Spool WHERE filamentId = ?')

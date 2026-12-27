@@ -111,78 +111,167 @@
             <th class="px-4 py-3 font-medium">{{ t('prints.status') }}</th>
             <th class="px-4 py-3 font-medium">{{ t('outcome.title') }}</th>
             <th class="px-4 py-3 font-medium">{{ t('prints.payment') }}</th>
-            <th v-if="customerId" class="px-4 py-3 text-right font-medium sm:pr-6">
+            <th class="px-4 py-3 text-right font-medium sm:pr-6">
               {{ t('history.actions') }}
             </th>
           </tr>
         </thead>
         <tbody>
-          <tr
-            v-for="item in items"
-            :key="item.id"
-            class="border-t border-default transition-colors hover:bg-elevated/50"
-            :class="item.archivedAt && 'opacity-60'"
-          >
-            <td class="px-4 py-2.5 sm:first:pl-6">
-              <NuxtLink :to="`/prints/${item.id}`" class="font-medium text-primary hover:underline">
-                {{ item.name }}
-              </NuxtLink>
-              <p class="text-xs text-muted">{{ dateTime(item.completedAt ?? item.createdAt) }}</p>
-              <NuxtLink
-                v-if="item.series && printSeriesEnabled"
-                :to="`/series/${item.series.id}`"
-                class="block text-xs text-primary"
-              >
-                {{ item.series.name }}
-              </NuxtLink>
-              <span v-else-if="item.series" class="block text-xs text-muted">{{ item.series.name }}</span>
-            </td>
-            <td v-if="!customerId" class="px-4 py-2.5">
-              <NuxtLink
-                v-if="item.customer"
-                :to="`/customers/${item.customer.id}`"
-                class="text-primary underline"
-              >
-                {{ item.customer.name }}
-              </NuxtLink>
-              <span v-else>—</span>
-            </td>
-            <td class="px-4 py-2.5">{{ item.printer.name }}</td>
-            <td class="px-4 py-2.5">{{ duration(item.totalDurationSeconds) }}</td>
-            <td class="px-4 py-2.5">
-              {{ money(item.totalCost, item.currency) }}
-              <div class="text-xs text-muted">
-                {{ t('prints.quantity') }}: {{ item.quantity }} · {{ t('prints.costPerUnit') }}:
-                {{ money(item.costPerUnit, item.currency) }}
-              </div>
-            </td>
-            <td class="px-4 py-2.5">
-              <UBadge :color="statusColors[item.status]" variant="subtle">
-                {{ t(`prints.${item.status.toLowerCase()}`) }}
-              </UBadge>
-            </td>
-            <td class="px-4 py-2.5">
-              <UBadge
-                v-if="item.status === 'DONE'"
-                :color="item.outcome?.status === 'FAILED' ? 'error' : item.outcome ? 'success' : 'neutral'"
-              >
-                {{ t(`outcome.${item.outcome?.status ?? 'PENDING'}`) }}
-              </UBadge>
-            </td>
-            <td class="px-4 py-2.5">
-              <UBadge :color="item.paidAt ? 'success' : 'neutral'" variant="subtle">
-                {{ t(item.paidAt ? 'prints.paid' : 'prints.unpaid') }}
-              </UBadge>
-            </td>
-            <td v-if="customerId" class="px-4 py-2.5 text-right sm:pr-6">
-              <UButton
-                v-if="item.status === 'DONE' && !item.archivedAt"
-                size="sm"
-                :label="t('history.repeat')"
-                @click="repeat(item.id)"
-              />
-            </td>
-          </tr>
+          <template v-for="item in items" :key="item.id">
+            <tr
+              class="border-t border-default transition-colors hover:bg-elevated/50"
+              :class="item.archivedAt && 'opacity-60'"
+            >
+              <td class="px-4 py-2.5 sm:first:pl-6">
+                <div class="flex items-center gap-2">
+                  <UButton
+                    v-if="item.plates.length > 1"
+                    :icon="expanded.has(item.id) ? 'i-tabler-chevron-down' : 'i-tabler-chevron-right'"
+                    color="neutral"
+                    variant="ghost"
+                    size="xs"
+                    :aria-label="t('prints.togglePlates')"
+                    @click="toggleExpanded(item.id)"
+                  />
+                  <NuxtLink :to="`/prints/${item.id}`" class="font-medium text-primary hover:underline">{{
+                    item.name
+                  }}</NuxtLink>
+                </div>
+                <p class="text-xs text-muted">{{ dateTime(item.completedAt ?? item.createdAt) }}</p>
+                <NuxtLink
+                  v-if="item.series && printSeriesEnabled"
+                  :to="`/series/${item.series.id}`"
+                  class="block text-xs text-primary"
+                >
+                  {{ item.series.name }}
+                </NuxtLink>
+                <span v-else-if="item.series" class="block text-xs text-muted">{{ item.series.name }}</span>
+              </td>
+              <td v-if="!customerId" class="px-4 py-2.5">
+                <NuxtLink
+                  v-if="item.customer"
+                  :to="`/customers/${item.customer.id}`"
+                  class="text-primary underline"
+                >
+                  {{ item.customer.name }}
+                </NuxtLink>
+                <span v-else>—</span>
+              </td>
+              <td class="px-4 py-2.5">{{ item.printer.name }}</td>
+              <td class="px-4 py-2.5">{{ duration(item.totalDurationSeconds) }}</td>
+              <td class="px-4 py-2.5">
+                {{ money(item.totalCost, item.currency) }}
+                <div class="text-xs text-muted">
+                  {{ t('prints.quantity') }}: {{ item.quantity }} · {{ t('prints.costPerUnit') }}:
+                  {{ money(item.costPerUnit, item.currency) }}
+                </div>
+              </td>
+              <td class="px-4 py-2.5">
+                <UBadge :color="statusColors[item.status]" variant="subtle">
+                  {{ t(`prints.${item.status.toLowerCase()}`) }}
+                </UBadge>
+              </td>
+              <td class="px-4 py-2.5">
+                <UBadge
+                  v-if="item.status === 'DONE'"
+                  :color="item.outcome?.status === 'FAILED' ? 'error' : item.outcome ? 'success' : 'neutral'"
+                >
+                  {{ t(`outcome.${item.outcome?.status ?? 'PENDING'}`) }}
+                </UBadge>
+              </td>
+              <td class="px-4 py-2.5">
+                <UBadge :color="item.paidAt ? 'success' : 'neutral'" variant="subtle">
+                  {{ t(item.paidAt ? 'prints.paid' : 'prints.unpaid') }}
+                </UBadge>
+              </td>
+              <td class="px-4 py-2.5 text-right sm:pr-6">
+                <UTooltip v-if="nextAction(item)" :text="nextAction(item)!.label">
+                  <UButton
+                    size="sm"
+                    :icon="nextAction(item)!.icon"
+                    :color="nextAction(item)!.color"
+                    :aria-label="nextAction(item)!.label"
+                    :loading="statusSaving === item.id"
+                    @click="advancePrint(item)"
+                  />
+                </UTooltip>
+                <UButton
+                  v-if="customerId && item.status === 'DONE' && !item.archivedAt"
+                  class="ml-2"
+                  size="sm"
+                  :label="t('history.repeat')"
+                  @click="repeat(item.id)"
+                />
+              </td>
+            </tr>
+            <tr
+              v-if="item.plates.length > 1 && expanded.has(item.id)"
+              class="border-t border-default bg-elevated/30"
+            >
+              <td :colspan="customerId ? 8 : 9" class="px-4 py-4 sm:px-6">
+                <div v-if="item.resourceMode === 'GLOBAL'" class="mb-3 text-xs text-muted">
+                  {{ t('prints.sharedResources') }}
+                </div>
+                <div class="overflow-x-auto rounded-lg border border-default">
+                  <table class="w-full min-w-180 text-sm">
+                    <thead class="bg-elevated text-left text-xs text-muted uppercase">
+                      <tr>
+                        <th class="px-3 py-2">{{ t('prints.plateName') }}</th>
+                        <th class="px-3 py-2">{{ t('prints.status') }}</th>
+                        <th class="px-3 py-2">{{ t('prints.duration') }}</th>
+                        <th class="px-3 py-2">{{ t('master.buildPlate') }}</th>
+                        <th class="px-3 py-2">{{ t('prints.hotends') }}</th>
+                        <th class="px-3 py-2">{{ t('prints.components') }}</th>
+                        <th class="px-3 py-2">{{ t('nav.filaments') }}</th>
+                        <th class="px-3 py-2">{{ t('prints.totalCost') }}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr v-for="plate in item.plates" :key="plate.id" class="border-t border-default">
+                        <td class="px-3 py-2 font-medium">{{ plate.name }}</td>
+                        <td class="px-3 py-2">
+                          <UTooltip
+                            :text="
+                              ['SHIPPED', 'DONE'].includes(item.status)
+                                ? t('errors.plateStatusLocked')
+                                : t(`prints.plateStatus.${plate.status}`)
+                            "
+                          >
+                            <span class="inline-block">
+                              <USelect
+                                :model-value="plate.status"
+                                class="min-w-36"
+                                value-key="value"
+                                :items="plateStatusOptions"
+                                :icon="plateStatusIcons[plate.status]"
+                                :color="plateStatusColors[plate.status]"
+                                :disabled="
+                                  ['SHIPPED', 'DONE'].includes(item.status) || statusSaving === plate.id
+                                "
+                                @update:model-value="updatePlateStatus(item, plate.id, $event)"
+                              />
+                            </span>
+                          </UTooltip>
+                        </td>
+                        <td class="px-3 py-2">
+                          {{
+                            item.resourceMode === 'GLOBAL' ? '—' : duration(plate.totalDurationSeconds ?? 0)
+                          }}
+                        </td>
+                        <td class="px-3 py-2">{{ resourceNames(item, plate, 'BUILD_PLATE') }}</td>
+                        <td class="px-3 py-2">{{ resourceNames(item, plate, 'HOTEND') }}</td>
+                        <td class="px-3 py-2">{{ resourceNames(item, plate, 'OTHER') }}</td>
+                        <td class="px-3 py-2">{{ filamentNames(item, plate) }}</td>
+                        <td class="px-3 py-2">
+                          {{ plate.totalCost === null ? '—' : money(plate.totalCost, item.currency) }}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </td>
+            </tr>
+          </template>
         </tbody>
       </table>
     </div>
@@ -216,7 +305,7 @@ import {
   type Filtering,
   type FilteringField,
 } from '@querry-kit/nuxt-ui/types';
-import { printStatuses } from '#shared/schemas/prints';
+import { printPlateStatuses, printStatuses, type PrintPlateStatus } from '#shared/schemas/prints';
 import type { PrintSummary } from '#shared/domain/print-summary';
 import type { CustomerDto, MasterDataListItem, PaginatedResponse } from '#shared/types/master-data';
 import type { PrintJobDto } from '#shared/types/prints';
@@ -241,6 +330,8 @@ const error = ref('');
 const summary = ref<PrintSummary | null>(null);
 const summaryCurrency = ref('EUR');
 const createOpen = ref(route.query.create === 'true');
+const expanded = ref(new Set<string>());
+const statusSaving = ref<string | null>(null);
 const search = ref(typeof route.query.search === 'string' ? route.query.search : '');
 const printers = ref<MasterDataListItem[]>([]);
 const customers = ref<CustomerDto[]>([]);
@@ -370,6 +461,97 @@ const statusColors = {
   SHIPPED: 'warning',
   DONE: 'success',
 } as const;
+const plateStatusOptions = computed(() =>
+  printPlateStatuses.map((value) => ({ value, label: t(`prints.plateStatus.${value}`) })),
+);
+const plateStatusColors = {
+  PENDING: 'neutral',
+  PRINTING: 'info',
+  PRINTED: 'success',
+  DISCARDED: 'error',
+} as const;
+const plateStatusIcons = {
+  PENDING: 'i-tabler-clock',
+  PRINTING: 'i-tabler-printer',
+  PRINTED: 'i-tabler-circle-check',
+  DISCARDED: 'i-tabler-trash',
+} as const;
+
+function toggleExpanded(id: string) {
+  const next = new Set(expanded.value);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  expanded.value = next;
+}
+
+function nextAction(item: PrintJobDto) {
+  if (item.status === 'DONE') return null;
+  if (item.status === 'PRINTING' && item.plates.length > 1)
+    return { icon: 'i-tabler-layout-grid', color: 'info' as const, label: t('prints.managePlates') };
+  const actions = {
+    DRAFT: { icon: 'i-tabler-player-play', color: 'info' as const, label: t('prints.start') },
+    PRINTING: { icon: 'i-tabler-check', color: 'primary' as const, label: t('prints.markPrinted') },
+    PRINTED: { icon: 'i-tabler-truck-delivery', color: 'warning' as const, label: t('prints.markShipped') },
+    SHIPPED: { icon: 'i-tabler-circle-check', color: 'success' as const, label: t('prints.markDone') },
+  };
+  return actions[item.status];
+}
+
+async function advancePrint(item: PrintJobDto) {
+  if (item.status === 'PRINTING' && item.plates.length > 1) {
+    toggleExpanded(item.id);
+    return;
+  }
+  const next = { DRAFT: 'PRINTING', PRINTING: 'PRINTED', PRINTED: 'SHIPPED', SHIPPED: 'DONE' } as const;
+  const status = next[item.status as keyof typeof next];
+  if (!status) return;
+  statusSaving.value = item.id;
+  try {
+    await $fetch(`/api/prints/${item.id}`, { method: 'PATCH', body: { status } });
+    await refresh();
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : String(reason);
+  } finally {
+    statusSaving.value = null;
+  }
+}
+
+async function updatePlateStatus(item: PrintJobDto, plateId: string, status: PrintPlateStatus) {
+  statusSaving.value = plateId;
+  try {
+    await $fetch(`/api/prints/${item.id}/plates/${plateId}`, { method: 'PATCH', body: { status } });
+    await refresh();
+  } catch (reason) {
+    error.value = reason instanceof Error ? reason.message : String(reason);
+  } finally {
+    statusSaving.value = null;
+  }
+}
+
+function plateComponents(item: PrintJobDto, plate: PrintJobDto['plates'][number]) {
+  return item.resourceMode === 'GLOBAL'
+    ? item.componentUsages.filter((usage) => usage.plateId === null)
+    : plate.componentUsages;
+}
+function resourceNames(
+  item: PrintJobDto,
+  plate: PrintJobDto['plates'][number],
+  type: PrintJobDto['componentUsages'][number]['type'],
+) {
+  return (
+    plateComponents(item, plate)
+      .filter((usage) => usage.type === type)
+      .map((usage) => usage.name)
+      .join(', ') || '—'
+  );
+}
+function filamentNames(item: PrintJobDto, plate: PrintJobDto['plates'][number]) {
+  const usages =
+    item.resourceMode === 'GLOBAL'
+      ? item.filamentUsages.filter((usage) => usage.plateId === null)
+      : plate.filamentUsages;
+  return usages.map((usage) => `${usage.name} · ${usage.usedGrams} g`).join(', ') || '—';
+}
 
 function openCreate() {
   createOpen.value = true;

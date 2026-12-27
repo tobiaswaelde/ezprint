@@ -123,6 +123,50 @@ describe('application form validation', () => {
         filaments: [{ filamentId: 'filament-1', usedGrams: '0' }],
       }).success,
     ).toBe(false);
+    expect(
+      printDraftFormSchema.safeParse({
+        ...valid,
+        resourceMode: 'PER_PLATE',
+        plates: [
+          {
+            name: 'Body',
+            buildPlateId: 'plate-1',
+            hotends: valid.hotends,
+            otherComponentIds: [],
+            filaments: valid.filaments,
+          },
+          {
+            name: 'Details',
+            buildPlateId: 'plate-1',
+            hotends: valid.hotends,
+            otherComponentIds: [],
+            filaments: valid.filaments,
+          },
+        ],
+      }).success,
+    ).toBe(true);
+    expect(
+      printDraftFormSchema.safeParse({
+        ...valid,
+        resourceMode: 'PER_PLATE',
+        plates: [
+          {
+            name: 'Same',
+            buildPlateId: 'plate-1',
+            hotends: valid.hotends,
+            otherComponentIds: [],
+            filaments: valid.filaments,
+          },
+          {
+            name: 'same',
+            buildPlateId: 'plate-1',
+            hotends: valid.hotends,
+            otherComponentIds: [],
+            filaments: valid.filaments,
+          },
+        ],
+      }).success,
+    ).toBe(false);
   });
 
   it('accepts the print workflow statuses and payment actions', () => {

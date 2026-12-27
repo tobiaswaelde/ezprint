@@ -6,6 +6,12 @@ import { z } from 'zod';
 export const printStatuses = ['DRAFT', 'PRINTING', 'PRINTED', 'SHIPPED', 'DONE'] as const;
 export const printStatusSchema = z.enum(printStatuses);
 export type PrintStatus = z.output<typeof printStatusSchema>;
+export const printPlateStatuses = ['PENDING', 'PRINTING', 'PRINTED', 'DISCARDED'] as const;
+export const printPlateStatusSchema = z.enum(printPlateStatuses);
+export type PrintPlateStatus = z.output<typeof printPlateStatusSchema>;
+export const printResourceModes = ['GLOBAL', 'PER_PLATE'] as const;
+export const printResourceModeSchema = z.enum(printResourceModes);
+export type PrintResourceMode = z.output<typeof printResourceModeSchema>;
 
 const filterIdSchema = z.string().trim().min(1).max(200);
 const setOperator = <T extends z.ZodType>(value: T) =>
@@ -64,7 +70,7 @@ const positiveDecimal = z
   .pipe(z.string().regex(/^\d+(?:\.\d+)?$/))
   .refine((value) => new Decimal(value).greaterThan(0));
 
-const printDurationFormSchema = z
+export const printDurationFormSchema = z
   .object({
     componentId: z.string().min(1),
     hours: z.coerce.number().int().nonnegative(),
@@ -75,17 +81,7 @@ const printDurationFormSchema = z
     message: 'Duration must be greater than zero',
   });
 
-export const printDraftFormSchema = z.object({
-  quantity: printQuantitySchema,
-  salesValue: salesValueSchema,
-  seriesId: z
-    .string()
-    .min(1)
-    .nullish()
-    .transform((value) => value || null),
-  name: z.string().trim().min(1).max(200),
-  customerId: z.string().min(1).nullable(),
-  printerId: z.string().min(1),
+const printResourcesFormSchema = z.object({
   buildPlateId: z.string().min(1),
   hotends: z.array(printDurationFormSchema).min(1),
   otherComponentIds: z.array(z.string().min(1)).default([]),
@@ -98,10 +94,13 @@ export const printDraftFormSchema = z.object({
       }),
     )
     .min(1),
-  notes: z.string().trim().max(5000),
 });
 
-export const printDraftSchema = z.object({
+const printPlateNameSchema = z.string().trim().min(1).max(200);
+const uniquePlateNames = <T extends { name: string }[]>(plates: T) =>
+  new Set(plates.map((plate) => plate.name.toLocaleLowerCase())).size === plates.length;
+
+const printDraftFormBaseSchema = z.object({
   quantity: printQuantitySchema,
   salesValue: salesValueSchema,
   seriesId: z
@@ -110,12 +109,40 @@ export const printDraftSchema = z.object({
     .nullish()
     .transform((value) => value || null),
   name: z.string().trim().min(1).max(200),
-  customerId: z
-    .string()
-    .min(1)
-    .nullish()
-    .transform((value) => value || null),
+  customerId: z.string().min(1).nullable(),
   printerId: z.string().min(1),
+  notes: z.string().trim().max(5000),
+});
+
+const modernPrintDraftFormSchema = z
+  .discriminatedUnion('resourceMode', [
+    printDraftFormBaseSchema.extend({
+      resourceMode: z.literal('GLOBAL'),
+      plates: z
+        .array(z.object({ name: printPlateNameSchema }))
+        .min(1)
+        .max(100),
+      ...printResourcesFormSchema.shape,
+    }),
+    printDraftFormBaseSchema.extend({
+      resourceMode: z.literal('PER_PLATE'),
+      plates: z
+        .array(z.object({ name: printPlateNameSchema, ...printResourcesFormSchema.shape }))
+        .min(1)
+        .max(100),
+    }),
+  ])
+  .refine((value) => uniquePlateNames(value.plates), {
+    path: ['plates'],
+    message: 'Plate names must be unique',
+  });
+
+export const printDraftFormSchema = z.preprocess((value) => {
+  if (!value || typeof value !== 'object' || 'resourceMode' in value) return value;
+  return { ...value, resourceMode: 'GLOBAL', plates: [{ name: 'Plate 1' }] };
+}, modernPrintDraftFormSchema);
+
+const printResourcesSchema = z.object({
   buildPlateId: z.string().min(1),
   hotends: z
     .array(z.object({ componentId: z.string().min(1), durationSeconds: z.coerce.number().int().positive() }))
@@ -130,6 +157,23 @@ export const printDraftSchema = z.object({
       }),
     )
     .min(1),
+});
+
+const printDraftBaseSchema = z.object({
+  quantity: printQuantitySchema,
+  salesValue: salesValueSchema,
+  seriesId: z
+    .string()
+    .min(1)
+    .nullish()
+    .transform((value) => value || null),
+  name: z.string().trim().min(1).max(200),
+  customerId: z
+    .string()
+    .min(1)
+    .nullish()
+    .transform((value) => value || null),
+  printerId: z.string().min(1),
   notes: z
     .string()
     .trim()
@@ -137,6 +181,34 @@ export const printDraftSchema = z.object({
     .nullish()
     .transform((value) => value || null),
 });
+
+const modernPrintDraftSchema = z
+  .discriminatedUnion('resourceMode', [
+    printDraftBaseSchema.extend({
+      resourceMode: z.literal('GLOBAL'),
+      plates: z
+        .array(z.object({ name: printPlateNameSchema }))
+        .min(1)
+        .max(100),
+      ...printResourcesSchema.shape,
+    }),
+    printDraftBaseSchema.extend({
+      resourceMode: z.literal('PER_PLATE'),
+      plates: z
+        .array(z.object({ name: printPlateNameSchema, ...printResourcesSchema.shape }))
+        .min(1)
+        .max(100),
+    }),
+  ])
+  .refine((value) => uniquePlateNames(value.plates), {
+    path: ['plates'],
+    message: 'Plate names must be unique',
+  });
+
+export const printDraftSchema = z.preprocess((value) => {
+  if (!value || typeof value !== 'object' || 'resourceMode' in value) return value;
+  return { ...value, resourceMode: 'GLOBAL', plates: [{ name: 'Plate 1' }] };
+}, modernPrintDraftSchema);
 
 export const printListQuerySchema = z
   .object({
@@ -168,5 +240,8 @@ export const printWorkflowUpdateSchema = z
   })
   .refine((value) => value.status !== undefined || value.paid !== undefined);
 
+export const printPlateStatusUpdateSchema = z.object({ status: printPlateStatusSchema });
+
 export const dashboardPeriodSchema = z.enum(['30d', '90d', 'all']).default('30d');
 export type PrintDraftInput = z.output<typeof printDraftSchema>;
+export type PrintResourceInput = z.output<typeof printResourcesSchema>;

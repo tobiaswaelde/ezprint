@@ -295,6 +295,16 @@ async function createPrint(transaction: Transaction, spec: DemoPrint, options: D
       paidAt: spec.paid ? createdAt : null,
       createdAt,
       updatedAt: createdAt,
+      plates: {
+        create: {
+          id: `${printId}-plate-1`,
+          name: 'Plate 1',
+          position: 0,
+          status: spec.status === 'DRAFT' ? 'PENDING' : spec.status === 'PRINTING' ? 'PRINTING' : 'PRINTED',
+          createdAt,
+          updatedAt: createdAt,
+        },
+      },
       componentUsages: {
         create: [
           {

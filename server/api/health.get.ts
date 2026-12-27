@@ -186,7 +186,7 @@ defineRouteMeta({
           },
           PrintDraftInput: {
             type: 'object',
-            required: ['name', 'printerId', 'buildPlateId', 'hotends', 'filaments'],
+            required: ['name', 'printerId'],
             properties: {
               quantity: { type: 'integer', minimum: 1, maximum: 1000000, default: 1 },
               salesValue: { oneOf: [{ $ref: '#/components/schemas/Decimal' }, { type: 'null' }] },
@@ -194,6 +194,23 @@ defineRouteMeta({
               name: { type: 'string', minLength: 1, maxLength: 200 },
               customerId: { type: ['string', 'null'] },
               printerId: { type: 'string' },
+              resourceMode: { type: 'string', enum: ['GLOBAL', 'PER_PLATE'], default: 'GLOBAL' },
+              plates: {
+                type: 'array',
+                minItems: 1,
+                maxItems: 100,
+                items: {
+                  type: 'object',
+                  required: ['name'],
+                  properties: {
+                    name: { type: 'string', minLength: 1, maxLength: 200 },
+                    buildPlateId: { type: 'string' },
+                    hotends: { type: 'array' },
+                    otherComponentIds: { type: 'array', items: { type: 'string' } },
+                    filaments: { type: 'array' },
+                  },
+                },
+              },
               buildPlateId: { type: 'string' },
               hotends: {
                 type: 'array',
@@ -231,6 +248,13 @@ defineRouteMeta({
               status: { type: 'string', enum: ['DRAFT', 'PRINTING', 'PRINTED', 'SHIPPED', 'DONE'] },
               paid: { type: 'boolean' },
               archived: { type: 'boolean' },
+            },
+          },
+          PrintPlateStatusInput: {
+            type: 'object',
+            required: ['status'],
+            properties: {
+              status: { type: 'string', enum: ['PENDING', 'PRINTING', 'PRINTED', 'DISCARDED'] },
             },
           },
           PrintOutcomeInput: {

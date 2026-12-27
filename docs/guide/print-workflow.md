@@ -29,12 +29,11 @@ The `/prints/new` route opens the same guided create dialog and normalizes the U
 
 The dialog validates the current section before moving forward:
 
-1. **General:** enter a name, optional customer, printer, and one compatible build plate.
-2. **Duration:** select at least one compatible hotend and enter nonnegative hours plus 0–59 minutes. Use
-   **Add** to add another hotend; each hotend must be unique and have positive total duration.
-3. **Material:** optionally select compatible **Other components**, then select one or more unique filaments and
-   enter a positive used weight for each.
-4. **Review:** add an optional note and verify the live cost breakdown before selecting **Save draft**.
+1. **General:** enter a name, optional customer, and printer. Enable **Multiple plates** to add, name, and reorder
+   slicer plates, then choose shared resources or separate resources per plate.
+2. **Resources:** select a compatible build plate, at least one hotend with a positive duration, optional other
+   components, and one or more filaments. In per-plate mode, complete this data for every plate.
+3. **Review:** add an optional note and verify the live cost breakdown before selecting **Save draft**.
 
 Customer, printer, component, filament, series, and spool selectors are searchable within their currently loaded
 entries. Existing inventory loading limits still apply.
@@ -65,8 +64,13 @@ See [Calculation rules](/reference/calculation) for the formula and a reproducib
 
 Every print moves through `DRAFT`, `PRINTING`, `PRINTED`, `SHIPPED`, and `DONE`. Choose the next value in the
 **Workflow** card and select **Update status**. The first transition out of Draft requires confirmation. The server
-validates and recalculates the draft, then finalizes its immutable snapshot of inputs, source prices, rates,
+validates the draft, then finalizes its immutable snapshot of inputs, source prices, rates,
 electricity price, currency, formula version, category totals, and final total.
+
+The print table provides a colored action for the next workflow step. Multi-plate rows can be expanded to show
+each plate, its resources, planned totals, and status. Plates move through Pending, Printing, and Printed or may be
+Discarded. The print becomes Printed automatically once every plate is Printed or Discarded; shipping is blocked
+until then. Plate statuses lock after shipping and become editable again if the print is corrected to Printed.
 
 Use **Mark as paid** independently of the workflow status. ezPrint stores the server timestamp in `paidAt`; marking
 the print as unpaid clears it. This preserves both the yes/no state and the time payment was recorded.

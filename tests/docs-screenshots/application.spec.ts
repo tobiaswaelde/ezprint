@@ -232,11 +232,25 @@ test('regenerates every application screenshot used by the documentation', async
       ...printInput,
       name: example.name,
     });
-    if (example.status !== 'DRAFT') {
-      await api(page, `/api/prints/${print.id}`, 'PATCH', { status: example.status });
-    }
+    const transitions = ['PRINTING', 'PRINTED', 'SHIPPED', 'DONE'] as const;
+    const target = transitions.indexOf(example.status as (typeof transitions)[number]);
+    for (const status of transitions.slice(0, target + 1))
+      await api(page, `/api/prints/${print.id}`, 'PATCH', { status });
     if (example.paid) await api(page, `/api/prints/${print.id}`, 'PATCH', { paid: true });
   }
+  const multiPlate = await api<{ id: string; plates: Array<{ id: string }> }>(page, '/api/prints', 'POST', {
+    ...printInput,
+    name: 'Multi-plate Enclosure',
+    resourceMode: 'GLOBAL',
+    plates: [{ name: 'Main shell' }, { name: 'Small parts' }],
+  });
+  await api(page, `/api/prints/${multiPlate.id}`, 'PATCH', { status: 'PRINTING' });
+  await api(page, `/api/prints/${multiPlate.id}/plates/${multiPlate.plates[0]!.id}`, 'PATCH', {
+    status: 'PRINTED',
+  });
+  await api(page, `/api/prints/${multiPlate.id}/plates/${multiPlate.plates[1]!.id}`, 'PATCH', {
+    status: 'DISCARDED',
+  });
 
   await page.route('**/api/dashboard?**', async (route) => {
     const response = await route.fetch();
@@ -277,6 +291,7 @@ test('regenerates every application screenshot used by the documentation', async
     { name: 'Unpaid Shipped Sample', status: 'Shipped', payment: 'Unpaid' },
     { name: 'Architectural Lamp', status: 'Done', payment: 'Paid' },
     { name: 'Unpaid Done Sample', status: 'Done', payment: 'Unpaid' },
+    { name: 'Multi-plate Enclosure', status: 'Printed', payment: 'Unpaid' },
   ];
   for (const example of expectedWorkflowRows) {
     const row = page
@@ -286,6 +301,9 @@ test('regenerates every application screenshot used by the documentation', async
     await expect(row.getByText(example.status, { exact: true })).toBeVisible();
     await expect(row.getByText(example.payment, { exact: true })).toBeVisible();
   }
+  await page.getByRole('button', { name: 'Show or hide plates' }).click();
+  await expect(page.getByText('Main shell', { exact: true })).toBeVisible();
+  await expect(page.getByText('Small parts', { exact: true })).toBeVisible();
   await capture(page, 'prints.jpg');
 
   await page.goto('/customers');
@@ -367,12 +385,11 @@ test('regenerates every application screenshot used by the documentation', async
   await dialog.getByLabel('Sales value', { exact: true }).fill('12');
   await selectOption(page, 'Customers', 'Studio North');
   await selectOption(page, 'Printers', 'Workshop Prusa MK4');
-  await selectOption(page, 'Build plate', 'Textured PEI plate');
   await dialog.getByRole('button', { name: 'Next' }).click();
+  await selectOption(page, 'Build plate', 'Textured PEI plate');
   await selectOption(page, 'Hotend', '0.4 mm high-flow hotend');
   await dialog.getByLabel('Hours', { exact: true }).fill('6');
   await dialog.getByLabel('Minutes', { exact: true }).fill('30');
-  await dialog.getByRole('button', { name: 'Next' }).click();
   await dialog.getByRole('button', { name: 'Show popup' }).click();
   await page.getByRole('option', { name: 'Heated enclosure', exact: true }).click();
   await page.keyboard.press('Escape');

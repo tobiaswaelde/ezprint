@@ -568,6 +568,109 @@ try {
     cookie,
   );
   check(reopened.response.status === 409, 'A finalized print must not return to draft.');
+
+  const multiPlatePayload = {
+    name: 'Multi plate integration print',
+    quantity: 2,
+    salesValue: null,
+    customerId: null,
+    seriesId: null,
+    printerId: printer.body.id,
+    resourceMode: 'PER_PLATE',
+    plates: [
+      {
+        name: 'Body',
+        buildPlateId: plate.id,
+        hotends: [{ componentId: hotend.id, durationSeconds: 3600 }],
+        otherComponentIds: [],
+        filaments: [{ filamentId: filament.id, usedGrams: '10' }],
+      },
+      {
+        name: 'Details',
+        buildPlateId: plate.id,
+        hotends: [{ componentId: hotend.id, durationSeconds: 1800 }],
+        otherComponentIds: [],
+        filaments: [{ filamentId: filament.id, usedGrams: '5' }],
+      },
+    ],
+    notes: 'plate integration',
+  };
+  const platePreview = await json(
+    '/api/prints/calculate',
+    { method: 'POST', body: JSON.stringify(multiPlatePayload) },
+    cookie,
+  );
+  check(
+    platePreview.body.totalDurationSeconds === 5400 && platePreview.body.plates?.length === 2,
+    `Per-plate preview must aggregate duration and expose plate calculations: ${JSON.stringify(platePreview.body)}`,
+  );
+  const multiPrint = await json(
+    '/api/prints',
+    { method: 'POST', body: JSON.stringify(multiPlatePayload) },
+    cookie,
+  );
+  check(
+    multiPrint.body.resourceMode === 'PER_PLATE' &&
+      multiPrint.body.plates.length === 2 &&
+      multiPrint.body.plates.every((plate: { status: string }) => plate.status === 'PENDING'),
+    'A multi-plate draft must persist named pending plates.',
+  );
+  const startedMulti = await json(
+    `/api/prints/${multiPrint.body.id}`,
+    { method: 'PATCH', body: JSON.stringify({ status: 'PRINTING' }) },
+    cookie,
+  );
+  check(startedMulti.body.status === 'PRINTING', 'A multi-plate print must start without completing plates.');
+  const blockedShipment = await json(
+    `/api/prints/${multiPrint.body.id}`,
+    { method: 'PATCH', body: JSON.stringify({ status: 'SHIPPED' }) },
+    cookie,
+  );
+  check(blockedShipment.response.status === 409, 'Shipping must be blocked while a plate is incomplete.');
+  const firstPlate = await json(
+    `/api/prints/${multiPrint.body.id}/plates/${multiPrint.body.plates[0].id}`,
+    { method: 'PATCH', body: JSON.stringify({ status: 'PRINTED' }) },
+    cookie,
+  );
+  check(firstPlate.body.status === 'PRINTING', 'One completed plate must keep the print in progress.');
+  const allPlatesComplete = await json(
+    `/api/prints/${multiPrint.body.id}/plates/${multiPrint.body.plates[1].id}`,
+    { method: 'PATCH', body: JSON.stringify({ status: 'DISCARDED' }) },
+    cookie,
+  );
+  check(allPlatesComplete.body.status === 'PRINTED', 'Terminal plate statuses must complete printing.');
+  const shippedMulti = await json(
+    `/api/prints/${multiPrint.body.id}`,
+    { method: 'PATCH', body: JSON.stringify({ status: 'SHIPPED' }) },
+    cookie,
+  );
+  check(shippedMulti.body.status === 'SHIPPED', 'A completed multi-plate print must be shippable.');
+  const lockedPlate = await json(
+    `/api/prints/${multiPrint.body.id}/plates/${multiPrint.body.plates[0].id}`,
+    { method: 'PATCH', body: JSON.stringify({ status: 'PRINTING' }) },
+    cookie,
+  );
+  check(lockedPlate.response.status === 409, 'Plate statuses must lock after shipment.');
+  const multiDuplicate = await json(
+    `/api/prints/${multiPrint.body.id}/duplicate`,
+    { method: 'POST' },
+    cookie,
+  );
+  check(
+    multiDuplicate.body.resourceMode === 'PER_PLATE' &&
+      multiDuplicate.body.plates.every((plate: { status: string }) => plate.status === 'PENDING'),
+    'Duplicating must preserve plate resources and reset plate statuses.',
+  );
+  await json(
+    `/api/prints/${multiPrint.body.id}`,
+    { method: 'PATCH', body: JSON.stringify({ archived: true }) },
+    cookie,
+  );
+  await json(
+    `/api/prints/${multiDuplicate.body.id}`,
+    { method: 'PATCH', body: JSON.stringify({ archived: true }) },
+    cookie,
+  );
   const immutable = await json(
     `/api/prints/${draft.body.id}`,
     { method: 'PATCH', body: JSON.stringify(payload) },

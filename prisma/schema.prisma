@@ -178,6 +178,7 @@ model PrintJob {
   printerId            String
   printer              Printer               @relation(fields: [printerId], references: [id], onDelete: Restrict)
   status               String                @default("DRAFT")
+  resourceMode         String                @default("GLOBAL")
   notes                String?
   quantity             Int                   @default(1)
   totalDurationSeconds Int
@@ -189,6 +190,7 @@ model PrintJob {
   archivedAt           DateTime?
   componentUsages      PrintComponentUsage[]
   filamentUsages       PrintFilamentUsage[]
+  plates               PrintPlate[]
   outcome              PrintOutcome?
   retryOfId            String?
   retryOf              PrintJob?             @relation("PrintRetries", fields: [retryOfId], references: [id], onDelete: Restrict)
@@ -205,10 +207,30 @@ model PrintJob {
   @@index([paidAt])
 }
 
+model PrintPlate {
+  id                   String                @id @default(cuid())
+  printJobId           String
+  printJob             PrintJob              @relation(fields: [printJobId], references: [id], onDelete: Cascade)
+  name                 String
+  position             Int
+  status               String                @default("PENDING")
+  totalDurationSeconds Int?
+  totalCost            Decimal?
+  componentUsages      PrintComponentUsage[]
+  filamentUsages       PrintFilamentUsage[]
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+
+  @@unique([printJobId, position])
+  @@index([printJobId, status])
+}
+
 model PrintComponentUsage {
   id                     String    @id @default(cuid())
   printJobId             String
   printJob               PrintJob  @relation(fields: [printJobId], references: [id], onDelete: Cascade)
+  plateId                String?
+  plate                  PrintPlate? @relation(fields: [plateId], references: [id], onDelete: Cascade)
   componentId            String
   component              Component @relation(fields: [componentId], references: [id], onDelete: Restrict)
   componentType          String
@@ -221,6 +243,7 @@ model PrintComponentUsage {
   createdAt              DateTime  @default(now())
 
   @@index([printJobId])
+  @@index([plateId])
   @@index([componentId])
 }
 
@@ -228,6 +251,8 @@ model PrintFilamentUsage {
   id             String   @id @default(cuid())
   printJobId     String
   printJob       PrintJob @relation(fields: [printJobId], references: [id], onDelete: Cascade)
+  plateId        String?
+  plate          PrintPlate? @relation(fields: [plateId], references: [id], onDelete: Cascade)
   spoolId        String?
   spool          Spool? @relation(fields: [spoolId], references: [id], onDelete: Restrict)
   spoolCode      String?
@@ -245,6 +270,7 @@ model PrintFilamentUsage {
   createdAt      DateTime @default(now())
 
   @@index([printJobId])
+  @@index([plateId])
   @@index([filamentId])
 }
 

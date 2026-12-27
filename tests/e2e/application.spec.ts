@@ -171,7 +171,7 @@ test('setup, navigation, persistence, accessibility, and responsive shell', asyn
   await expect(createPrintFooter.getByRole('button', { name: 'Abbrechen' })).toBeVisible();
   await expect(createPrintFooter.getByRole('button', { name: 'Weiter' })).toBeVisible();
   await createPrintDialog.getByRole('button', { name: 'Weiter' }).click();
-  await expect(createPrintDialog.getByLabel('Name')).toBeVisible();
+  await expect(createPrintDialog.getByLabel('Name', { exact: true })).toBeVisible();
   await createPrintDialog.getByRole('button', { name: 'Abbrechen' }).click();
   await expect(createPrintDialog).toBeHidden();
 

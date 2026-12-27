@@ -1,7 +1,7 @@
 import type { PrintFinancials } from '../domain/print-financials';
 import type { PrintCalculationResult } from '../domain/print-calculation';
 import type { PrintOutcomeInput } from '../schemas/print-outcomes';
-import type { PrintStatus } from '../schemas/prints';
+import type { PrintPlateStatus, PrintResourceMode, PrintStatus } from '../schemas/prints';
 
 export type OutcomeRevisionDto = PrintOutcomeInput & {
   revision: number;
@@ -10,6 +10,17 @@ export type OutcomeRevisionDto = PrintOutcomeInput & {
 };
 
 export interface PrintJobDto {
+  resourceMode: PrintResourceMode;
+  plates: Array<{
+    id: string;
+    name: string;
+    position: number;
+    status: PrintPlateStatus;
+    totalDurationSeconds: number | null;
+    totalCost: string | null;
+    componentUsages: PrintJobDto['componentUsages'];
+    filamentUsages: PrintJobDto['filamentUsages'];
+  }>;
   series: { id: string; name: string; archivedAt: string | null } | null;
   seriesId: string | null;
   repeatOf: { id: string; name: string } | null;
@@ -40,6 +51,7 @@ export interface PrintJobDto {
   updatedAt: string;
   componentUsages: Array<{
     id: string;
+    plateId: string | null;
     componentId: string;
     type: 'HOTEND' | 'BUILD_PLATE' | 'OTHER';
     name: string;
@@ -51,6 +63,7 @@ export interface PrintJobDto {
   }>;
   filamentUsages: Array<{
     id: string;
+    plateId: string | null;
     filamentId: string;
     spoolId: string | null;
     spoolCode: string | null;

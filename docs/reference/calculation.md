@@ -1,13 +1,17 @@
 ---
 title: Calculation rules
-description: Formula version 3, units, input boundaries, decimal precision, and a reproducible example.
+description: Formula version 4, units, input boundaries, decimal precision, and a reproducible example.
 ---
 
 # Calculation rules
 
-Formula version `3` uses `decimal.js` without intermediate rounding. API results are canonical decimal strings;
+Formula version `4` uses `decimal.js` without intermediate rounding. API results are canonical decimal strings;
 only the UI formats currency for display. Let `t = seconds / 3600`, and convert watts to kilowatts by dividing by
 1,000.
+
+Multi-plate drafts either calculate one shared resource set (`GLOBAL`) or calculate each plate independently
+(`PER_PLATE`) with the same printer inputs. Per-plate categories are added exactly to produce the parent duration,
+total cost, and cost per unit. Reusing a component or spool on another plate creates a distinct immutable usage.
 
 ```text
 Printer       = total_h × (printer_price / printer_lifetime_h)
