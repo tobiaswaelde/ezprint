@@ -1,5 +1,20 @@
 # ezPrint
 
+## 1.1.0
+
+### Minor Changes
+
+- 27d4dad: Create filaments missing from the inventory directly from an imported sliced 3MF file, prefilled with material, color, price, and manufacturer.
+- 27d4dad: Scan or enter the product barcode of a filament box to create the filament with suggested details, add a spool, or remember an unknown code. Suggestions come from the Open Filament Database and refresh automatically. Whole-gram net weights are now accepted when creating a spool.
+- 27d4dad: Import sliced 3MF files from Bambu Studio and OrcaSlicer to fill in print duration and material for every plate of a new print.
+
+### Patch Changes
+
+- d5ff9d1: Update the container base image to Node.js 26.15.1.
+- 8aae201: Update Nuxt to 4.6.4.
+- 49383a7: Update the glob matcher used for backup archives and the semver, glob, and minimatch build tools to versions without known security vulnerabilities.
+- 8410028: Update transitive dependencies with known security vulnerabilities, including Vue I18n and the packages shipped with the Prisma migration runtime.
+
 ## 1.0.3
 
 ### Patch Changes
