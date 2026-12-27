@@ -40,6 +40,9 @@ overrides:
   '@prisma/config@7.10.1>effect': 3.22.6
   prisma@7.10.1>mysql2: 3.27.0
   '@mapbox/node-pre-gyp@2.0.3>tar': 8.1.12
+  # Build and lint tools whose fixed glob and minimatch releases are only available in the next major version.
+  glob@>=11 <14: 14.0.9
+  minimatch@^10: 11.0.22
   esbuild@>=0.27.3 <0.28.1: 0.28.2
 
 # VitePress 1 uses DocSearch 3, whose supported React host remains React 18.
