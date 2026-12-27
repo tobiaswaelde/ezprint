@@ -63,6 +63,7 @@ Detailed instructions cover [deployment](https://tobiaswaelde.github.io/ezprint/
 Node.js 26 (26.13.0 or newer) and the Corepack-provided pnpm version from `packageManager` are required.
 
 ```bash
+npm install --global corepack@0.36.0
 corepack enable
 cp .env.example .env
 pnpm install

@@ -9,6 +9,7 @@ Use Node.js 26 (26.13.0 or newer), Corepack/pnpm from `packageManager`, Git, and
 complete verification suite:
 
 ```bash
+npm install --global corepack@0.36.0
 corepack enable
 cp .env.example .env
 pnpm install
