@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { barcodePhoto } from '../utils/barcode-photo';
+import { fakeCamera } from '../utils/fake-camera';
 
 const batch = { text: 'AB12345678', format: 'Code128' } as const;
 
@@ -98,14 +99,53 @@ test('creates and recognizes filaments from barcode photos', async ({ page, brow
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
-  test('opens the camera directly', async ({ page, browser }) => {
+  test.beforeEach(async ({ page }) => {
     await page.goto('/login');
     await page.getByLabel('E-Mail').fill('browser@example.test');
     await page.getByLabel('Passwort').fill('browser-test-password-123');
     await page.getByRole('button', { name: 'Anmelden' }).click();
     await page.waitForURL((url) => url.pathname !== '/login');
+  });
+
+  test('scans with the live camera without taking a photo', async ({ page, browser }) => {
+    await fakeCamera(page, [
+      await barcodePhoto(browser, [batch], { barWidth: 400 }),
+      await barcodePhoto(browser, [{ text: '6937285513588', format: 'EAN13' }], { barWidth: 400 }),
+    ]);
+    const tracks = () =>
+      page.evaluate(() =>
+        (window as unknown as { fakeCameraTracks: MediaStreamTrack[] }).fakeCameraTracks.map(
+          (track) => track.readyState,
+        ),
+      );
     await page.goto('/filaments');
     await page.getByRole('button', { name: 'Scan barcode', exact: true }).tap();
+    await expect(page.getByText('This is a batch or shipping code.', { exact: false })).toBeVisible();
+    await page.getByRole('button', { name: 'Close camera', exact: true }).tap();
+    await expect.poll(tracks).toEqual(['ended']);
+
+    await page.getByRole('button', { name: 'Scan with camera', exact: true }).tap();
+    await expect(page.getByText('Bambu Lab PETG Matte')).toBeVisible();
+    await expect(page.getByLabel('Camera picture')).toBeHidden();
+    await expect.poll(tracks).toEqual(['ended', 'ended']);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+    // Closing the dialog must release a running camera as well.
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Scan barcode', exact: true }).tap();
+    await expect(page.getByLabel('Camera picture')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await tracks()).every((state) => state === 'ended')).toBe(true);
+  });
+
+  test('falls back to a photo when the camera is not allowed', async ({ page, browser }) => {
+    await page.addInitScript(() => {
+      navigator.mediaDevices.getUserMedia = () =>
+        Promise.reject(new DOMException('denied', 'NotAllowedError'));
+    });
+    await page.goto('/filaments');
+    await page.getByRole('button', { name: 'Scan barcode', exact: true }).tap();
+    await expect(page.getByText('Camera access is not allowed.', { exact: false })).toBeVisible();
     const chooser = page.waitForEvent('filechooser');
     await page.getByRole('button', { name: 'Open camera', exact: true }).tap();
     const camera = await chooser;
@@ -116,6 +156,5 @@ test.describe('on a phone', () => {
       buffer: await barcodePhoto(browser, [{ text: '6937285513588', format: 'EAN13' }]),
     });
     await expect(page.getByText('Bambu Lab PETG Matte')).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 });

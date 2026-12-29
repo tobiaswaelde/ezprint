@@ -369,7 +369,7 @@
   },
   "barcode": {
     "title": "Scan barcode",
-    "description": "Photograph the barcode on the filament box or enter its number.",
+    "description": "Point the camera at the barcode on the filament box or enter its number.",
     "camera": "Open camera",
     "photo": "Take or choose a photo",
     "photoHelp": "The barcode should be sharp, well lit, and fill most of the picture. The photo stays in your browser.",
@@ -393,7 +393,16 @@
     "notice": "Material, color, and weight come from the community-maintained Open Filament Database. Add the price and check the values.",
     "learnNotice": "Barcode {code} will be saved with this filament.",
     "vendor": "Manufacturer in the database: {vendor}.",
-    "credit": "Filament data from"
+    "credit": "Filament data from",
+    "live": "Scan with camera",
+    "aim": "Hold the barcode inside the frame, about a hand’s width away. It is recognized automatically.",
+    "aimOther": "This is a batch or shipping code. Look for the product barcode with 8, 12, or 13 digits.",
+    "starting": "Starting camera …",
+    "picture": "Camera picture",
+    "torch": "Light",
+    "stop": "Close camera",
+    "cameraDenied": "Camera access is not allowed. Allow it for this site in your browser settings or take a photo.",
+    "cameraFailed": "The camera could not be started. Take a photo instead or enter the number."
   },
   "spool": {
     "code": "Spool code",

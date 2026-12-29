@@ -33,15 +33,21 @@ in historical usages but is not available for a new calculation.
 
 ## Scan a barcode
 
-Select **Scan barcode** on the filaments page and take a photo of the product barcode on the box, or type its number.
-On a phone or tablet, **Open camera** starts the rear camera directly. Signing in to a production deployment from a phone requires HTTPS, for example through a TLS reverse proxy.
-The photo is read in the browser and is not uploaded or stored.
+Select **Scan barcode** on the filaments page. On a phone or tablet the rear camera opens right away: hold the product
+barcode inside the frame, about a hand's width away, and it is recognized without taking a photo. After saving, the
+camera opens again for the next box. Turn on **Light** in dark rooms if your phone offers it. On a computer, select
+**Scan with camera** to use a webcam.
+
+You can also choose a photo or type the number. If the camera is not allowed or not available, **Open camera** takes a
+photo instead. Browsers only show a live camera picture over HTTPS, which signing in to a production deployment from a
+phone requires anyway, for example through a TLS reverse proxy. Pictures are read in the browser and are not uploaded or
+stored.
 
 ![Barcode dialog with a recognized filament box and its suggested filament](/screenshots/filament-barcode.jpg)
 
-| Filaments on a phone                                                                        | Barcode scan with the phone camera                                                                                     |
-| ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| ![Filaments page on a phone with the Scan barcode button](/screenshots/filaments-phone.jpg) | ![Barcode dialog on a phone with the Open camera button and a recognized box](/screenshots/filament-barcode-phone.jpg) |
+| Filaments on a phone                                                                        | Barcode scan with the phone camera                                                                      |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| ![Filaments page on a phone with the Scan barcode button](/screenshots/filaments-phone.jpg) | ![Live camera picture on a phone with a frame for the barcode](/screenshots/filament-barcode-phone.jpg) |
 
 - **Known code:** manufacturer, material, color, and net weight are suggested. Check them and add the purchase price;
   barcodes never contain a price.
@@ -50,7 +56,7 @@ The photo is read in the browser and is not uploaded or stored.
 - **Filament already in your inventory:** with spool management enabled, add another spool directly.
 
 Only standardized product numbers (EAN, UPC, or GTIN) with a valid check digit are accepted. Batch and shipping codes
-differ from box to box, so they are ignored. If a photo is not recognized, move closer, avoid blur, or type the number
+differ from box to box, so they are ignored. If a barcode is not recognized, avoid blur and glare, hold it straight, or type the number
 printed below the bars.
 
 Suggestions come from the community-maintained [Open Filament Database](https://openfilamentdatabase.org). ezPrint

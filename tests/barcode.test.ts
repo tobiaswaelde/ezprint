@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { selectProductCodes } from '../app/utils/read-barcodes';
+import { createLiveVotes } from '../app/utils/live-barcodes';
 import { normalizeBarcode } from '../shared/utils/barcode';
 import { flattenLighting } from '../app/utils/flatten-lighting';
 
@@ -46,5 +47,36 @@ describe('lighting correction', () => {
     flattenLighting({ data, width, height: 40, colorSpace: 'srgb' } as ImageData);
     for (const x of [18, 22, 50, 54, 146, 150, 178, 182])
       expect(data[(20 * width + x) * 4]! < 127, `column ${x}`).toBe(isBar(x));
+  });
+});
+
+describe('live camera votes', () => {
+  const code = '6937285513588';
+
+  it('needs a second reading with other settings and ignores batch codes', () => {
+    const vote = createLiveVotes();
+    expect(vote([code, 'AB12345678'], 'a')).toEqual({ codes: [], otherOnly: false });
+    expect(vote([code], 'a')).toEqual({ codes: [], otherOnly: false });
+    expect(vote([code], 'b')).toEqual({ codes: [code], otherOnly: false });
+  });
+
+  it('asks for more agreement after a misreading with a valid check digit', () => {
+    const vote = createLiveVotes();
+    vote(['6937285413482'], 'a');
+    for (const setting of ['a', 'b', 'a']) expect(vote([code], setting).codes).toEqual([]);
+    expect(vote([code], 'b').codes).toEqual([code]);
+  });
+
+  it('forgets old pictures', () => {
+    const vote = createLiveVotes();
+    vote([code], 'a');
+    for (let picture = 0; picture < 48; picture++) vote([], 'a');
+    expect(vote([code], 'b').codes).toEqual([]);
+  });
+
+  it('reports when only a batch code stays in view', () => {
+    const vote = createLiveVotes();
+    for (let picture = 0; picture < 5; picture++) vote(['AB12345678'], 'a');
+    expect(vote(['AB12345678'], 'a')).toEqual({ codes: [], otherOnly: true });
   });
 });

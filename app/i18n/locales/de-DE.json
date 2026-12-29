@@ -369,7 +369,7 @@
   },
   "barcode": {
     "title": "Barcode scannen",
-    "description": "Fotografiere den Barcode auf dem Filamentkarton oder gib seine Nummer ein.",
+    "description": "Halte die Kamera auf den Barcode am Filamentkarton oder gib seine Nummer ein.",
     "camera": "Kamera öffnen",
     "photo": "Foto aufnehmen oder auswählen",
     "photoHelp": "Der Barcode sollte scharf und gut beleuchtet sein und das Bild möglichst ausfüllen. Das Foto bleibt in deinem Browser.",
@@ -393,7 +393,16 @@
     "notice": "Material, Farbe und Gewicht stammen aus der von der Community gepflegten Open Filament Database. Ergänze den Preis und prüfe die Werte.",
     "learnNotice": "Der Barcode {code} wird mit diesem Filament gespeichert.",
     "vendor": "Hersteller laut Datenbank: {vendor}.",
-    "credit": "Filamentdaten von"
+    "credit": "Filamentdaten von",
+    "live": "Mit der Kamera scannen",
+    "aim": "Barcode in den Rahmen halten, etwa eine Handbreit entfernt. Er wird automatisch erkannt.",
+    "aimOther": "Das ist eine Chargen- oder Versandnummer. Suche den Produkt-Barcode mit 8, 12 oder 13 Ziffern.",
+    "starting": "Kamera wird gestartet …",
+    "picture": "Kamerabild",
+    "torch": "Licht",
+    "stop": "Kamera schließen",
+    "cameraDenied": "Der Zugriff auf die Kamera ist nicht erlaubt. Erlaube ihn in den Browser-Einstellungen für diese Seite oder nimm ein Foto auf.",
+    "cameraFailed": "Die Kamera konnte nicht gestartet werden. Nimm stattdessen ein Foto auf oder gib die Nummer ein."
   },
   "spool": {
     "code": "Spulencode",

@@ -8,6 +8,7 @@ import { mkdirSync } from 'node:fs';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { createSliced3mf } from '../utils/sliced-3mf';
 import { barcodePhoto } from '../utils/barcode-photo';
+import { fakeCamera } from '../utils/fake-camera';
 import { startFakeFilamentCatalog } from '../utils/fake-filament-catalog';
 
 const appPort = process.env.PRINT_COST_SCREENSHOT_APP_PORT ?? '3001';
@@ -79,16 +80,16 @@ async function captureOnPhone(page: Page, browser: Browser, photo: Buffer) {
     storageState: await page.context().storageState(),
   });
   const phone = await context.newPage();
+  // A blurred picture keeps the camera open; a readable code would close it at once.
+  await fakeCamera(phone, [photo]);
   await phone.route('**/api/version-latest', (route) => route.fulfill({ json: { latest: null } }));
   await phone.goto('/filaments');
   await expect(phone.getByRole('button', { name: 'Scan barcode', exact: true })).toBeVisible();
   await expect(phone.getByText('Polymaker PLA - Teal').first()).toBeVisible();
   await capture(phone, 'filaments-phone.jpg', 'device');
   await phone.getByRole('button', { name: 'Scan barcode', exact: true }).tap();
-  const chooser = phone.waitForEvent('filechooser');
-  await phone.getByRole('button', { name: 'Open camera', exact: true }).tap();
-  await (await chooser).setFiles({ name: 'box.jpg', mimeType: 'image/jpeg', buffer: photo });
-  await expect(phone.getByText('Bambu Lab PLA Metal')).toBeVisible();
+  await expect(phone.getByLabel('Camera picture')).toBeVisible();
+  await expect(phone.getByText('Starting camera')).toBeHidden();
   await capture(phone, 'filament-barcode-phone.jpg', 'device');
   await context.close();
 }
@@ -346,7 +347,11 @@ test('regenerates every application screenshot used by the documentation', async
     .setInputFiles({ name: 'box.jpg', mimeType: 'image/jpeg', buffer: boxPhoto });
   await expect(page.getByText('Bambu Lab PLA Metal')).toBeVisible();
   await capture(page, 'filament-barcode.jpg');
-  await captureOnPhone(page, browser, boxPhoto);
+  await captureOnPhone(
+    page,
+    browser,
+    await barcodePhoto(browser, [{ text: '6975337032106', format: 'EAN13' }], { barWidth: 400, blur: 8 }),
+  );
 
   await page.goto('/spools');
   await expect(page.locator('[data-table-toolbar]')).toBeVisible();

@@ -18,8 +18,23 @@
         <UAlert v-if="error" color="error" :description="error" />
         <UAlert v-if="message" color="success" variant="subtle" :description="message" />
 
-        <!-- Opens the rear camera directly. Desktop browsers ignore "capture", so only touch devices show it. -->
-        <div class="hidden pointer-coarse:block">
+        <ModulesFilamentsBarcodeCamera
+          v-if="scanning"
+          @found="useCodes"
+          @failed="cameraFailed"
+          @close="scanning = false"
+        />
+        <UButton
+          v-else-if="live"
+          block
+          size="xl"
+          icon="i-tabler-camera"
+          :label="t('barcode.live')"
+          :disabled="busy"
+          @click="scan"
+        />
+        <!-- Without a live picture, take a photo with the rear camera. Desktop browsers ignore "capture". -->
+        <div v-else class="hidden pointer-coarse:block">
           <UButton
             block
             size="xl"
@@ -192,6 +207,9 @@ const { t } = useI18n();
 const { enabled: spoolManagementEnabled, load: loadSpoolManagement } = useSpoolManagement();
 const camera = useTemplateRef<HTMLInputElement>('camera');
 const open = ref(false);
+const live = ref(false);
+const scanning = ref(false);
+const scannedLive = ref(false);
 const busy = ref(false);
 const error = ref('');
 const message = ref('');
@@ -217,7 +235,29 @@ function reset() {
 
 function start() {
   reset();
+  live.value = canScanLive();
+  scannedLive.value = false;
   open.value = true;
+  // On a phone the camera is what people expect; a computer should not switch on its webcam unasked.
+  if (live.value && matchMedia('(pointer: coarse)').matches) scan();
+}
+
+function scan() {
+  reset();
+  scanning.value = true;
+}
+
+async function useCodes(found: string[]) {
+  scanning.value = false;
+  scannedLive.value = true;
+  codes.value = found;
+  if (found.length === 1) await lookup(found[0]!);
+}
+
+function cameraFailed(denied: boolean) {
+  scanning.value = false;
+  live.value = false;
+  error.value = t(denied ? 'barcode.cameraDenied' : 'barcode.cameraFailed');
 }
 
 async function run(action: () => Promise<void>) {
@@ -248,12 +288,16 @@ async function load(code: string) {
   result.value = await $fetch<FilamentBarcodeResult>('/api/filament-barcodes', { query: { code } });
   number.value = result.value.code;
 }
-const lookup = (code: string) => run(() => load(code));
+function lookup(code: string) {
+  scanning.value = false;
+  return run(() => load(code));
+}
 
 async function readPhoto(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
   if (!file) return;
+  scanning.value = false;
   await run(async () => {
     codes.value = [];
     result.value = null;
@@ -331,8 +375,13 @@ function finish(name: string) {
   creating.value = false;
   reset();
   message.value = t('barcode.saved', { name });
+  // Keep going with the next box without another tap.
+  scanning.value = live.value && scannedLive.value;
   emit('changed');
 }
 
+watch(open, (value) => {
+  if (!value) scanning.value = false;
+});
 onMounted(loadSpoolManagement);
 </script>
